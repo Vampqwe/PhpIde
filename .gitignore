@@ -1,0 +1,30 @@
+# Сборки .NET и кэш IDE
+bin/
+obj/
+app/
+dist/
+.vs/
+*.user
+*.suo
+
+# Логи и пользовательские проекты
+logs/
+projects/
+
+# Тяжёлые бинарники portable-окружения (оставляем только структуру папок)
+runtime/apache/*
+!runtime/apache/.gitkeep
+runtime/php-8.3/*
+!runtime/php-8.3/.gitkeep
+runtime/php-8.4/*
+!runtime/php-8.4/.gitkeep
+runtime/mariadb/*
+!runtime/mariadb/.gitkeep
+runtime/phpmyadmin/*
+!runtime/phpmyadmin/.gitkeep
+runtime/tools/*
+!runtime/tools/.gitkeep
+runtime/conf/generated/
+runtime/conf/ide-settings.json
+runtime/temp/
+runtime/docs/

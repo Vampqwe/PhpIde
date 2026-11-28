@@ -1,0 +1,5 @@
+<Solution>
+  <Project Path="MyPhpIde.Core/MyPhpIde.Core.csproj" />
+  <Project Path="MyPhpIde.Infrastructure/MyPhpIde.Infrastructure.csproj" />
+  <Project Path="MyPhpIde.UI/MyPhpIde.UI.csproj" />
+</Solution>

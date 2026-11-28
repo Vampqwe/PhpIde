@@ -1,0 +1,145 @@
+<ResourceDictionary xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+                    xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+                    xmlns:avalonDock="https://github.com/Dirkster99/AvalonDock"
+                    xmlns:avalonDockControls="clr-namespace:AvalonDock.Controls;assembly=AvalonDock">
+    <!-- 1. Кастомный тёмный ComboBox в стиле GitHub Dark-->
+    <Style TargetType="ComboBoxItem">
+        <Setter Property="Background" Value="#161B22"/>
+        <Setter Property="Foreground" Value="#E6EDF3"/>
+        <Setter Property="Padding" Value="10,6"/>
+        <Setter Property="BorderThickness" Value="0"/>
+        <Style.Triggers>
+            <Trigger Property="IsHighlighted" Value="True">
+                <Setter Property="Background" Value="#4D191E"/>
+                <Setter Property="Foreground" Value="#FFFFFF"/>
+            </Trigger>
+        </Style.Triggers>
+    </Style>
+
+    <Style TargetType="ComboBox">
+        <Setter Property="Background" Value="#0D1137"/>
+        <Setter Property="Foreground" Value="#E6EDE3"/>
+        <Setter Property="BorderBrush" Value="#30363D"/>
+        <Setter Property="BorderThickness" Value="1"/>
+        <Setter Property="Padding" Value="8,4"/>
+        <Setter Property="Template">
+            <Setter.Value>
+                <ControlTemplate TargetType="ComboBox">
+                    <Grid>
+                        <ToggleButton x:Name="ToggleButton" Background="{TemplateBinding Background}" BorderBrush="{TemplateBinding BorderBrush}" BorderThickness="{TemplateBinding BorderThickness}" IsChecked="{Binding Path=IsDropDownOpen, Mode=TwoWay, RelativeSource={RelativeSource TemplatedParent}}" ClickMode="Press">
+                            <ToggleButton.Template>
+                                <ControlTemplate TargetType="ToggleButton">
+                                    <Border x:Name="Bd" Background="#0D1117" BorderBrush="#30363D" BorderThickness="1" CornerRadius="6">
+                                        <Grid>
+                                            <Grid.ColumnDefinitions>
+                                                <ColumnDefinition Width="*"/>
+                                                <ColumnDefinition Width="24"/>
+                                            </Grid.ColumnDefinitions>
+                                            <Path Grid.Column="1" Data="M 0 0 L 4 4 L 8 0 Z" Fill="#8B949E" HorizontalAlignment="Center" VerticalAlignment="Center"/>
+                                        </Grid>
+                                    </Border>
+                                    <ControlTemplate.Triggers>
+                                        <Trigger Property="IsMouseOver" Value="True">
+                                            <Setter TargetName="Bd" Property="BorderBrush" Value="#E63946"/>
+                                        </Trigger>
+                                    </ControlTemplate.Triggers>
+                                </ControlTemplate>
+                            </ToggleButton.Template>
+                        </ToggleButton>
+                        <ContentPresenter x:Name="ContentSite" IsHitTestVisible="False" Content="{TemplateBinding SelectionBoxItem}" ContentTemplate="{TemplateBinding SelectionBoxItemTemplate}" Margin="10,0,28,0" VerticalAlignment="Center"/>
+                        <Popup x:Name="Popup" Placement="Bottom" IsOpen="{TemplateBinding IsDropDownOpen}" AllowsTransparency="True" Focusable="False">
+                            <Border Background="#161B22" BorderBrush="#30363D" BorderThickness="1" CornerRadius="6" Margin="0,4,0,0" MinWidth="{TemplateBinding ActualWidth}">
+                                <ScrollViewer>
+                                    <StackPanel IsItemsHost="True"/>
+                                </ScrollViewer>
+                            </Border>
+                        </Popup>
+                    </Grid>
+                </ControlTemplate>
+            </Setter.Value>
+        </Setter>
+    </Style>
+
+    <!-- 2. Перекраска вкладок AvalonDock в палитру V-engine + GitHub Dark -->
+    <Style TargetType="{x:Type avalonDockControls:LayoutDocumentTabItem}">
+        <Setter Property="Template">
+            <Setter.Value>
+                <ControlTemplate TargetType="{x:Type avalonDockControls:LayoutDocumentTabItem}">
+                    <Border x:Name="TabBd" Background="#010409" BorderBrush="#30363D" BorderThickness="0,0,1,1" Padding="14,7" Cursor="Hand">
+                        <Grid>
+                            <Border x:Name="ActiveLine" Height="2" VerticalAlignment="Top" Background="Transparent" Margin="-14,-7,-14,0%"/>
+                            <TextBlock x:Name="TabText" Text="{Binding Model.Title}" Foreground="#8B949E" FontSize="12.5" VerticalAlignment="Center"/>
+                        </Grid>
+                    </Border>
+                    <ControlTemplate.Triggers>
+                        <Trigger Property="IsMouseOver" Value="True">
+                            <Setter TargetName="TabBd" Property="Background" Value="#161B22"/>
+                            <Setter TargetName="TabText" Property="Foreground" Value="#E6EDE3"/>
+                        </Trigger>
+                        <DataTrigger Binding="{Binding Model.IsSelected}" Value="True">
+                            <Setter TargetName="TabBd" Property="Background" Value="#0D1117"/>
+                            <Setter TargetName="TabBd" Property="BorderThickness" Value="0,0,1,0"/>
+                            <Setter TargetName="ActiveLine" Property="Background" Value="#E63946"/>
+                            <Setter TargetName="TabText" Property="Foreground" Value="#FFFFFF"/>
+                            <Setter TargetName="TabText" Property="FontWeight" Value="SemiBold"/>
+                        </DataTrigger>
+                    </ControlTemplate.Triggers>
+                </ControlTemplate>
+            </Setter.Value>
+        </Setter>
+    </Style>
+
+    <Style TargetType="{x:Type avalonDockControls:LayoutAnchorableTabItem}">
+        <Setter Property="Template">
+            <Setter.Value>
+                <ControlTemplate TargetType="{x:Type avalonDockControls:LayoutAnchorableTabItem}">
+                    <Border x:Name="AnchorBd" Background="#010409" BorderBrush="#30363D" BorderThickness="0,1,1,0" Padding="12,5" Cursor="Hand">
+                        <TextBlock x:Name="AnchorText" Text="{Binding Model.Title}" Foreground="#8B949E" FontSize="11.5" FontWeight="SemiBold"/>
+                    </Border>
+                    <ControlTemplate.Triggers>
+                        <Trigger Property="IsMouseOver" Value="True">
+                            <Setter TargetName="AnchorText" Property="Foreground" Value="#E6EDF3"/>
+                        </Trigger>
+                        <DataTrigger Binding="{Binding Model.IsSelected}" Value="True">
+                            <Setter TargetName="AnchorBd" Property="Background" Value="#16B222"/>
+                            <Setter TargetName="AnchorBd" Property="BorderBrush" Value="#E63946"/>
+                            <Setter TargetName="AnchorBd" Property="BorderThickness" Value="0,0,0,2"/>
+                            <Setter TargetName="AnchorText" Property="Foreground" Value="#FFFFFF"/>
+                        </DataTrigger>
+                    </ControlTemplate.Triggers>
+                </ControlTemplate>
+            </Setter.Value>
+        </Setter>
+    </Style>
+    <Style TargetType="Button" x:Key="CrimsonActionBtnStyle">
+        <Setter Property="Background" Value="#E63946"/>
+        <Setter Property="Foreground" Value="White"/>
+        <Setter Property="BorderThickness" Value="0"/>
+        <Setter Property="Cursor" Value="Hand"/>
+        <Setter Property="FontWeight" Value="Bold"/>
+        <Setter Property="Template">
+            <Setter.Value>
+                <ControlTemplate TargetType="Button">
+                    <Border x:Name="Bd" Background="{TemplateBinding Background}" CornerRadius="6">
+                        <ContentPresenter HorizontalAlignment="Center" VerticalAlignment="Center"/>
+                    </Border>
+                    <ControlTemplate.Triggers>
+                        <Trigger Property="IsMouseOver" Value="True">
+                            <Setter TargetName="Bd" Property="Background" Value="#FF4D5A"/>
+                        </Trigger>
+                    </ControlTemplate.Triggers>
+                </ControlTemplate>
+            </Setter.Value>
+        </Setter>
+    </Style>
+</ResourceDictionary>
+
+
+
+
+
+
+
+
+
+
