@@ -27,6 +27,8 @@ public partial class MainViewModel : ObservableObject, IDisposable
     private readonly StringBuilder _debugLogBuilder = new();
     private bool _isSwitchingProject;
 
+    private bool _disposed;
+
     [ObservableProperty] private bool _isXdebugListening;
     [ObservableProperty] private bool _isDebugPaused;
     [ObservableProperty] private string _debugStatusText = "Отладчик выключен";
@@ -704,12 +706,53 @@ public partial class MainViewModel : ObservableObject, IDisposable
         Process.Start(new ProcessStartInfo { FileName = AppPaths.RuntimeDirectory, UseShellExecute = true });
     }
 
-    public void Dispose()
+    public async Task DisposeAsync()
+{
+    if (_disposed) return;
+    _disposed = true;
+
+    // Асинхронная остановка серверов — БЕЗ блокировки UI-потока
+    try
     {
-        _xdebugServer.Dispose();
-        _serverManager.Dispose();
-        GC.SuppressFinalize(this);
+        if (_serverManager.IsApacheRunning || _serverManager.IsMariaDbRunning)
+        {
+            using var cts = new CancellationTokenSource(TimeSpan.FromSeconds(10));
+            await _serverManager.StopAllAsync(cts.Token).ConfigureAwait(false);
+        }
     }
+    catch (Exception ex)
+    {
+        Serilog.Log.Warning(ex, "Ошибка при остановке серверов в DisposeAsync");
+    }
+
+    _xdebugServer.Dispose();
+    _serverManager.Dispose();
+}
+
+public void Dispose()
+{
+    if (_disposed) return;
+    _disposed = true;
+
+    // Синхронная версия — для случаев, когда async недоступен
+    try
+    {
+        // Запускаем в пуле потоков, чтобы избежать deadlock'а в UI-потоке
+        Task.Run(async () =>
+        {
+            await _serverManager.StopAllAsync().ConfigureAwait(false);
+        }).GetAwaiter().GetResult();
+    }
+    catch (Exception ex)
+    {
+        Serilog.Log.Warning(ex, "Ошибка при синхронном Dispose");
+    }
+
+    _xdebugServer.Dispose();
+    _serverManager.Dispose();
+
+    GC.SuppressFinalize(this);
+}
 }
 
 
