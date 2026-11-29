@@ -2,7 +2,7 @@
 
 ## Назначение и стек
 
-- Это портативная Windows WPF IDE для PHP, построенная на .NET 8/11, CommunityToolkit.Mvvm и AvalonEdit.
+- Это портативная Windows WPF IDE для PHP, построенная на .NET 10, CommunityToolkit.Mvvm и AvalonEdit.
 - Основное решение находится в `src/MyPhpIde.slnx`; проекты разделены на:
   - `src/MyPhpIde.Core` — модели, настройки и общие пути.
   - `src/MyPhpIde.Infrastructure` — процессы Apache/MariaDB, конфиги, Git, LSP/Xdebug и линтер PHP.
@@ -45,7 +45,8 @@
 - Для опубликованного portable-дистрибутива используйте PowerShell-скрипты из корня репозитория:
   - `.\build-release.ps1`
   - `.\clean-build.ps1`
-- Внимание: проект нацелен на `net11.0`/`net11.0-windows`, WPF-проект требует Windows и RID `win-x64`; сборка не является headless-проверкой.
-- В репозитории нет test-проекта. Перед завершением изменения проверяйте сборку и релевантный Windows-сценарий вручную.
+- Запускайте тестовый проект через `dotnet test src/MyPhpIde.Tests/MyPhpIde.Tests.csproj --no-restore`.
+- Внимание: проект нацелен на `net10.0`/`net10.0-windows`, WPF-проект требует Windows и RID `win-x64`; сборка не является headless-проверкой.
+- Перед завершением изменений в инфраструктуре дополнительно проверяйте релевантный Windows-сценарий вручную.
 - Минимальная проверка для изменений ConfigGenerator: сгенерировать конфиги и проверить отсутствие обратных слешей в HTTP/PHP/MariaDB-конфигурациях.
 - Минимальная проверка для изменений процессов: запустить/остановить Apache и MariaDB, проверить освобождение портов и отсутствие повторного запуска.
