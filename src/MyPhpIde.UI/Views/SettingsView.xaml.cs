@@ -1,5 +1,6 @@
 using System.Windows;
 using System.Windows.Controls;
+using System.Windows.Controls.Primitives;
 using System.Windows.Data;
 using System.Windows.Input;
 using System.Windows.Media;
@@ -28,8 +29,45 @@ public partial class SettingsView : UserControl
     private static CheckBox Chk(string text, string path)
     {
         var cb = new CheckBox { Content = text, Foreground = B("#E6EDF3"), Margin = new Thickness(0, 0, 0, 10) };
-        cb.SetBinding(System.Windows.Controls.Primitives.ToggleButton.IsCheckedProperty, new Binding(path));
+        cb.SetBinding(ToggleButton.IsCheckedProperty, new Binding(path));
         return cb;
+    }
+
+    private static Style CreateDarkTabItemStyle()
+    {
+        var style = new Style(typeof(TabItem));
+        style.Setters.Add(new Setter(ForegroundProperty, B("#8B949E")));
+        style.Setters.Add(new Setter(BackgroundProperty, Brushes.Transparent));
+        style.Setters.Add(new Setter(CursorProperty, Cursors.Hand));
+
+        var borderFactory = new FrameworkElementFactory(typeof(Border), "Bd");
+        borderFactory.SetValue(Border.BackgroundProperty, Brushes.Transparent);
+        borderFactory.SetValue(Border.BorderThicknessProperty, new Thickness(2, 0, 0, 0));
+        borderFactory.SetValue(Border.BorderBrushProperty, Brushes.Transparent);
+        borderFactory.SetValue(Border.PaddingProperty, new Thickness(14, 9, 14, 9));
+        borderFactory.SetValue(Border.MarginProperty, new Thickness(0, 0, 0, 4));
+
+        var contentFactory = new FrameworkElementFactory(typeof(ContentPresenter));
+        contentFactory.SetValue(ContentPresenter.ContentSourceProperty, "Header");
+        contentFactory.SetValue(HorizontalAlignmentProperty, HorizontalAlignment.Left);
+        borderFactory.AppendChild(contentFactory);
+
+        var template = new ControlTemplate(typeof(TabItem)) { VisualTree = borderFactory };
+
+        var hoverTrigger = new Trigger { Property = IsMouseOverProperty, Value = true };
+        hoverTrigger.Setters.Add(new Setter(Border.BackgroundProperty, B("#161B22"), "Bd"));
+        hoverTrigger.Setters.Add(new Setter(ForegroundProperty, B("#E6EDF3")));
+
+        var selectedTrigger = new Trigger { Property = TabItem.IsSelectedProperty, Value = true };
+        selectedTrigger.Setters.Add(new Setter(Border.BackgroundProperty, B("#161B22"), "Bd"));
+        selectedTrigger.Setters.Add(new Setter(Border.BorderBrushProperty, B("#E63946"), "Bd"));
+        selectedTrigger.Setters.Add(new Setter(ForegroundProperty, Brushes.White));
+        selectedTrigger.Setters.Add(new Setter(FontWeightProperty, FontWeights.SemiBold));
+
+        template.Triggers.Add(hoverTrigger);
+        template.Triggers.Add(selectedTrigger);
+        style.Setters.Add(new Setter(TemplateProperty, template));
+        return style;
     }
 
     private void BuildSettingsUi()
@@ -39,14 +77,15 @@ public partial class SettingsView : UserControl
         root.RowDefinitions.Add(new RowDefinition { Height = new GridLength(56) });
 
         var tabs = new TabControl { TabStripPlacement = Dock.Left, Background = B("#0D1117"), BorderThickness = new Thickness(0), Margin = new Thickness(16) };
+        tabs.Resources.Add(typeof(TabItem), CreateDarkTabItemStyle());
 
         // 1. Редактор
         var s1 = new StackPanel { MaxWidth = 540, HorizontalAlignment = HorizontalAlignment.Left };
-        s1.Children.Add(new TextBlock { Text = "Параметры редактора AvalonEdit", FontSize = 16, FontWeight = FontWeights.SemiBold, Margin = new Thickness(0, 0, 0, 16) });
+        s1.Children.Add(new TextBlock { Text = "Параметры редактора AvalonEdit", FontSize = 16, FontWeight = FontWeights.SemiBold, Foreground = B("#E6EDF3"), Margin = new Thickness(0, 0, 0, 16) });
         s1.Children.Add(Lbl("Шрифт кода:"));
         var cbFont = new ComboBox { Height = 30, Margin = new Thickness(0, 0, 0, 14) };
         cbFont.SetBinding(ItemsControl.ItemsSourceProperty, new Binding("AvailableFonts"));
-        cbFont.SetBinding(System.Windows.Controls.Primitives.Selector.SelectedItemProperty, new Binding("Settings.EditorFontFamily"));
+        cbFont.SetBinding(Selector.SelectedItemProperty, new Binding("Settings.EditorFontFamily"));
         s1.Children.Add(cbFont);
         s1.Children.Add(Lbl("Размер шрифта:"));
         s1.Children.Add(Box("Settings.EditorFontSize"));
@@ -61,18 +100,18 @@ public partial class SettingsView : UserControl
 
         // 2. PHP и Проект
         var s2 = new StackPanel { MaxWidth = 540, HorizontalAlignment = HorizontalAlignment.Left };
-        s2.Children.Add(new TextBlock { Text = "Настройки PHP и проекта (php.ini)", FontSize = 16, FontWeight = FontWeights.SemiBold, Margin = new Thickness(0, 0, 0, 16) });
+        s2.Children.Add(new TextBlock { Text = "Настройки PHP и проекта (php.ini)", FontSize = 16, FontWeight = FontWeights.SemiBold, Foreground = B("#E6EDF3"), Margin = new Thickness(0, 0, 0, 16) });
         s2.Children.Add(Lbl("Корневая директория сайта (DocumentRoot):"));
         s2.Children.Add(Box("CurrentProject.DocumentRoot"));
         s2.Children.Add(Lbl("Лимит памяти (memory_limit):"));
         var cbMem = new ComboBox { Height = 30, Margin = new Thickness(0, 0, 0, 14) };
         cbMem.SetBinding(ItemsControl.ItemsSourceProperty, new Binding("AvailableMemoryLimits"));
-        cbMem.SetBinding(System.Windows.Controls.Primitives.Selector.SelectedItemProperty, new Binding("CurrentProject.MemoryLimit"));
+        cbMem.SetBinding(Selector.SelectedItemProperty, new Binding("CurrentProject.MemoryLimit"));
         s2.Children.Add(cbMem);
         s2.Children.Add(Lbl("Макс. загрузка (upload_max_filesize):"));
         var cbUp = new ComboBox { Height = 30, Margin = new Thickness(0, 0, 0, 14) };
         cbUp.SetBinding(ItemsControl.ItemsSourceProperty, new Binding("AvailableUploadSizes"));
-        cbUp.SetBinding(System.Windows.Controls.Primitives.Selector.SelectedItemProperty, new Binding("CurrentProject.UploadMaxFilesize"));
+        cbUp.SetBinding(Selector.SelectedItemProperty, new Binding("CurrentProject.UploadMaxFilesize"));
         s2.Children.Add(cbUp);
         s2.Children.Add(Lbl("Часовой пояс (date.timezone):"));
         s2.Children.Add(Box("CurrentProject.Timezone"));
@@ -81,25 +120,28 @@ public partial class SettingsView : UserControl
 
         // 3. Git / GitHub
         var s3 = new StackPanel { MaxWidth = 540, HorizontalAlignment = HorizontalAlignment.Left };
-        s3.Children.Add(new TextBlock { Text = "Профиль автора и авторизация GitHub", FontSize = 16, FontWeight = FontWeights.SemiBold, Margin = new Thickness(0, 0, 0, 16) });
+        s3.Children.Add(new TextBlock { Text = "Профиль автора и авторизация GitHub", FontSize = 16, FontWeight = FontWeights.SemiBold, Foreground = B("#E6EDF3"), Margin = new Thickness(0, 0, 0, 16) });
         s3.Children.Add(Lbl("Имя пользователя (git user.name):"));
         s3.Children.Add(Box("Settings.GitUserName"));
         s3.Children.Add(Lbl("Email автора (git user.email):"));
         s3.Children.Add(Box("Settings.GitUserEmail"));
         s3.Children.Add(Lbl("GitHub Personal Access Token (PAT):"));
-        s3.Children.Add(Box("GitToken", 0));
+        var patBox = new PasswordBox { Height = 30, Background = B("#161B22"), Foreground = B("#E6EDF3"), BorderBrush = B("#30363D"), Padding = new Thickness(8, 4, 8, 4) };
+        patBox.Loaded += (sender, args) => { if (DataContext is ViewModels.MainViewModel vm && patBox.Password != vm.GitToken) patBox.Password = vm.GitToken; };
+        patBox.PasswordChanged += (sender, args) => { if (DataContext is ViewModels.MainViewModel vm) vm.GitToken = patBox.Password; };
+        s3.Children.Add(patBox);
         tabs.Items.Add(new TabItem { Header = "Git / GitHub", Content = new ScrollViewer { Padding = new Thickness(16, 8, 16, 8), Content = s3 } });
 
         // 4. Окружение IDE
         var s4 = new StackPanel { MaxWidth = 540, HorizontalAlignment = HorizontalAlignment.Left };
-        s4.Children.Add(new TextBlock { Text = "Поведение и директории V-engine", FontSize = 16, FontWeight = FontWeights.SemiBold, Margin = new Thickness(0, 0, 0, 16) });
+        s4.Children.Add(new TextBlock { Text = "Поведение и директории V-engine", FontSize = 16, FontWeight = FontWeights.SemiBold, Foreground = B("#E6EDF3"), Margin = new Thickness(0, 0, 0, 16) });
         s4.Children.Add(Chk("Автоматически перезапускать серверы при переключении проекта", "Settings.RestartServersOnProjectSwitch"));
         s4.Children.Add(Lbl("Быстрый доступ к папкам окружения:"));
         var dirBtns = new StackPanel { Orientation = Orientation.Horizontal };
         var bLogs = new Button { Content = "Открыть папку Logs", Background = B("#21262D"), Foreground = B("#E6EDF3"), BorderBrush = B("#30363D"), Padding = new Thickness(14, 6, 14, 6), Margin = new Thickness(0, 0, 10, 0), Cursor = Cursors.Hand };
-        bLogs.SetBinding(System.Windows.Controls.Primitives.ButtonBase.CommandProperty, new Binding("OpenLogsFolderCommand"));
+        bLogs.SetBinding(ButtonBase.CommandProperty, new Binding("OpenLogsFolderCommand"));
         var bRun = new Button { Content = "Открыть папку Runtime", Background = B("#21262D"), Foreground = B("#E6EDF3"), BorderBrush = B("#30363D"), Padding = new Thickness(14, 6, 14, 6), Cursor = Cursors.Hand };
-        bRun.SetBinding(System.Windows.Controls.Primitives.ButtonBase.CommandProperty, new Binding("OpenRuntimeFolderCommand"));
+        bRun.SetBinding(ButtonBase.CommandProperty, new Binding("OpenRuntimeFolderCommand"));
         dirBtns.Children.Add(bLogs); dirBtns.Children.Add(bRun);
         s4.Children.Add(dirBtns);
         tabs.Items.Add(new TabItem { Header = "Окружение IDE", Content = new ScrollViewer { Padding = new Thickness(16, 8, 16, 8), Content = s4 } });
@@ -107,12 +149,11 @@ public partial class SettingsView : UserControl
         Grid.SetRow(tabs, 0);
         root.Children.Add(tabs);
 
-        var saveBtn = new Button { Content = "Сохранить настройки", Style = (Style)FindResource("CrimsonActionBtnStyle"), Padding = new Thickness(18, 7, 18, 7), Height = 34 };
-        saveBtn.SetBinding(System.Windows.Controls.Primitives.ButtonBase.CommandProperty, new Binding("SaveAllSettingsCommand"));
-        var foot = new Border { Background = B("#010409"), BorderBrush = B("#30363D"), BorderThickness = new Thickness(0, 1, 0, 0), Padding = new Thickness(20, 0, 20, 0), Child = new StackPanel { Orientation = Orientation.Horizontal, HorizontalAlignment = HorizontalAlignment.Right, VerticalAlignment = VerticalAlignment.Center, Children = { saveBtn } } };
-        Grid.SetRow(foot, 1);
-        root.Children.Add(foot);
-
-        Content = root;
-    }
+var saveBtn = new Button { Content = "Сохранить настройки", Style = (Style)FindResource("CrimsonActionBtnStyle"), Padding = new Thickness(18, 7, 18, 7), Height = 34 };
+saveBtn.SetBinding(ButtonBase.CommandProperty, new Binding("SaveAllSettingsCommand"));
+var foot = new Border { Background = B("#010409"), BorderBrush = B("#30363D"), BorderThickness = new Thickness(0, 1, 0, 0), Padding = new Thickness(20, 0, 20, 0), Child = new StackPanel { Orientation = Orientation.Horizontal, HorizontalAlignment = HorizontalAlignment.Right, VerticalAlignment = VerticalAlignment.Center, Children = { saveBtn } } };
+Grid.SetRow(foot, 1);
+root.Children.Add(foot);
+Content = root;
+}
 }

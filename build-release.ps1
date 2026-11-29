@@ -1,5 +1,5 @@
 $ErrorActionPreference = "Stop"
-$root = "h:\Server\OSPanel\home\PhpIde"
+$root = $PSScriptRoot
 $distDir = "$root\dist\V-engine-php-Ide"
 $appDistDir = "$distDir\app"
 
@@ -34,3 +34,4 @@ Set-Content -Path "$distDir\Запустить V-engine php-Ide.bat" -Value $lau
 
 Write-Host "`n=== Компактная релизная сборка успешно завершена! ===" -ForegroundColor Green
 Write-Host "Исполняемый файл и DLL: $appDistDir\MyPhpIde.exe" -ForegroundColor Yellow
+

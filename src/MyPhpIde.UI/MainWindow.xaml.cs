@@ -499,6 +499,28 @@ _viewModel.SaveActiveFileCommand.Execute(null);
 e.Handled = true;
 }
 }
+private bool _isClosingConfirmed;
+protected override async void OnClosing(System.ComponentModel.CancelEventArgs e)
+{
+if (!_isClosingConfirmed)
+{
+if (!_viewModel.ConfirmDiscardOrSaveChanges(_viewModel.OpenTabs))
+{
+e.Cancel = true;
+return;
+}
+if (_viewModel.IsApacheRunning || _viewModel.IsMariaDbRunning)
+{
+e.Cancel = true;
+IsEnabled = false;
+await _viewModel.StopAllServersCommand.ExecuteAsync(null);
+_isClosingConfirmed = true;
+Close();
+return;
+}
+}
+base.OnClosing(e);
+}
 protected override void OnClosed(EventArgs e)
 {
 _viewModel.Dispose();
@@ -526,4 +548,5 @@ if (dialog.ShowDialog() == true)
 _viewModel.CreateNewProject(dialog.ProjectName, dialog.PhpVersion, dialog.UseMvcTemplate);
 }
 }
+
 

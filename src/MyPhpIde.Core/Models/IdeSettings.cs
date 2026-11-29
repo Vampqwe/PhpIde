@@ -1,4 +1,8 @@
+using System;
 using System.IO;
+using System.Runtime.Versioning;
+using System.Security.Cryptography;
+using System.Text;
 using System.Text.Json;
 using System.Text.Json.Serialization;
 using MyPhpIde.Core.Services;
@@ -20,7 +24,12 @@ public class IdeSettings
     // Git / GitHub
     [JsonPropertyName("gitUserName")] public string GitUserName { get; set; } = "V-engine Developer";
     [JsonPropertyName("gitUserEmail")] public string GitUserEmail { get; set; } = "dev@v-engine.local";
-    [JsonPropertyName("githubToken")] public string GitHubToken { get; set; } = string.Empty;
+
+    [JsonIgnore]
+    public string GitHubToken { get; set; } = string.Empty;
+
+    [JsonPropertyName("githubTokenProtected")]
+    public string GitHubTokenProtected { get; set; } = string.Empty;
 
     // Поведение IDE
     [JsonPropertyName("autoStartServers")] public bool AutoStartServers { get; set; } = false;
@@ -33,6 +42,7 @@ public class IdeSettings
     public void Save()
     {
         Directory.CreateDirectory(AppPaths.ConfDirectory);
+        GitHubTokenProtected = ProtectString(GitHubToken);
         File.WriteAllText(SettingsFilePath, JsonSerializer.Serialize(this, JsonOptions));
     }
 
@@ -48,11 +58,39 @@ public class IdeSettings
         try
         {
             var json = File.ReadAllText(SettingsFilePath);
-            return JsonSerializer.Deserialize<IdeSettings>(json, JsonOptions) ?? new IdeSettings();
+            var settings = JsonSerializer.Deserialize<IdeSettings>(json, JsonOptions) ?? new IdeSettings();
+            settings.GitHubToken = UnprotectString(settings.GitHubTokenProtected);
+            return settings;
         }
         catch
         {
             return new IdeSettings();
         }
+    }
+
+    private static string ProtectString(string plainText)
+    {
+        if (string.IsNullOrEmpty(plainText)) return string.Empty;
+        if (!OperatingSystem.IsWindows()) return plainText;
+        try
+        {
+            byte[] bytes = Encoding.UTF8.GetBytes(plainText);
+            byte[] protectedBytes = ProtectedData.Protect(bytes, null, DataProtectionScope.CurrentUser);
+            return Convert.ToBase64String(protectedBytes);
+        }
+        catch { return string.Empty; }
+    }
+
+    private static string UnprotectString(string protectedBase64)
+    {
+        if (string.IsNullOrEmpty(protectedBase64)) return string.Empty;
+        if (!OperatingSystem.IsWindows()) return protectedBase64;
+        try
+        {
+            byte[] protectedBytes = Convert.FromBase64String(protectedBase64);
+            byte[] bytes = ProtectedData.Unprotect(protectedBytes, null, DataProtectionScope.CurrentUser);
+            return Encoding.UTF8.GetString(bytes);
+        }
+        catch { return string.Empty; }
     }
 }

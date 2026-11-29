@@ -152,7 +152,7 @@ public class ServerProcessManager : IDisposable
                     CreateNoWindow = true,
                     UseShellExecute = false
                 });
-                if (initProc != null) await initProc.WaitForExitAsync();
+                if (initProc != null) await initProc.WaitForExitAsync().ConfigureAwait(false);
                 EmitLog("[MariaDB] Системные таблицы успешно созданы.");
             }
         }
@@ -211,13 +211,15 @@ public class ServerProcessManager : IDisposable
 
                 if (shutdownProc != null)
                 {
-                    await shutdownProc.WaitForExitAsync();
+                    using var cts = new System.Threading.CancellationTokenSource(TimeSpan.FromSeconds(5));
+                    try { await shutdownProc.WaitForExitAsync(cts.Token).ConfigureAwait(false); }
+                    catch (OperationCanceledException) { EmitLog("[MariaDB] Таймаут остановки, принудительное завершение..."); }
                 }
             }
 
             if (_mariaDbProcess != null && !_mariaDbProcess.HasExited)
             {
-                await Task.Delay(500);
+                await Task.Delay(300).ConfigureAwait(false);
                 if (!_mariaDbProcess.HasExited)
                     _mariaDbProcess.Kill(entireProcessTree: true);
             }
@@ -242,9 +244,12 @@ public class ServerProcessManager : IDisposable
 
     public void Dispose()
     {
-        StopApacheAsync().GetAwaiter().GetResult();
-        StopMariaDbAsync().GetAwaiter().GetResult();
+        if (IsApacheRunning || IsMariaDbRunning)
+        {
+            Task.Run(StopAllAsync).GetAwaiter().GetResult();
+        }
         GC.SuppressFinalize(this);
     }
 }
+
 

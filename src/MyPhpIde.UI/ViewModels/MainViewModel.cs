@@ -1,3 +1,4 @@
+using System.Collections.Generic;
 using System;
 using System.Collections.ObjectModel;
 using System.Diagnostics;
@@ -173,6 +174,14 @@ public partial class MainViewModel : ObservableObject, IDisposable
             await Task.Run(async () => await _serverManager.StopAllAsync());
         }
 
+        if (!ConfirmDiscardOrSaveChanges(OpenTabs))
+        {
+            _isSwitchingProject = true;
+            SelectedProjectName = CurrentProject.Name;
+            _isSwitchingProject = false;
+            return;
+        }
+
         // Очищаем открытые вкладки предыдущего проекта
         OpenTabs.Clear();
         SelectedTab = null;
@@ -333,10 +342,30 @@ public partial class MainViewModel : ObservableObject, IDisposable
         }
     }
 
+        public bool ConfirmDiscardOrSaveChanges(IEnumerable<OpenFileTab> tabsToCheck)
+    {
+        var modified = tabsToCheck.Where(t => t.IsModified).ToList();
+        if (modified.Count == 0) return true;
+        string names = string.Join(", ", modified.Select(t => t.FileName));
+        var result = MessageBox.Show($"Сохранить изменения в файлах перед закрытием?\n({names})", "Несохранённые изменения", MessageBoxButton.YesNoCancel, MessageBoxImage.Question);
+        if (result == MessageBoxResult.Cancel) return false;
+        if (result == MessageBoxResult.Yes)
+        {
+            foreach (var tab in modified)
+            {
+                if (tab == SelectedTab && RequestEditorText != null) tab.Content = RequestEditorText.Invoke();
+                File.WriteAllText(tab.FilePath, tab.Content, new UTF8Encoding(false));
+                tab.IsModified = false;
+                AppendOutput($"[Файл] Сохранено: {tab.FileName}");
+            }
+        }
+        return true;
+    }
+
     [RelayCommand]
     private void CloseTab(OpenFileTab? tab)
     {
-        if (tab == null) return;
+        if (tab == null || !ConfirmDiscardOrSaveChanges(new[] { tab })) return;
         int idx = OpenTabs.IndexOf(tab);
         OpenTabs.Remove(tab);
 
@@ -682,6 +711,8 @@ public partial class MainViewModel : ObservableObject, IDisposable
         GC.SuppressFinalize(this);
     }
 }
+
+
 
 
 
