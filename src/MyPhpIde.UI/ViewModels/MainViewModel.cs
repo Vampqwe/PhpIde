@@ -143,7 +143,7 @@ public partial class MainViewModel : ObservableObject, IDisposable
         RefreshGitStatus();
 
         _terminalBuilder.AppendLine($"V-engine Terminal [Рабочая папка: {_currentProject.RootPath}]");
-        _terminalBuilder.AppendLine("Доступны команды Windows CMD, PHP CLI К Composer.\r\n");
+        _terminalBuilder.AppendLine("Доступны команды Windows CMD, PHP CLI и Composer.\r\n");
         TerminalOutput = _terminalBuilder.ToString();
     }
 
@@ -247,7 +247,7 @@ public partial class MainViewModel : ObservableObject, IDisposable
             DocumentRoot = docRoot,
             XdebugEnabled = true
         };
-        manifest.Save(Path.Combine(projDir, $"%{name}.phpideproj"));
+        manifest.Save(Path.Combine(projDir, $"{name}.phpideproj"));
 
         RefreshProjectsList();
         SelectedProjectName = name;
@@ -270,7 +270,7 @@ public partial class MainViewModel : ObservableObject, IDisposable
         string indexPhp = Path.Combine(defaultDir, "index.php");
         if (!File.Exists(indexPhp))
         {
-            File.WriteAllText(indexPhp, "<?php\n\necho '<h1>Проект ,test_project успешно запущен!</h1>';\n");
+            File.WriteAllText(indexPhp, "<?php\n\necho '<h1>Проект test_project успешно запущен!</h1>';\n");
         }
 
         var manifest = new ProjectManifest
@@ -507,7 +507,7 @@ public partial class MainViewModel : ObservableObject, IDisposable
                 string phpDir = AppPaths.GetPhpDirectory(CurrentProject.PhpVersion);
                 string toolsDir = AppPaths.ToolsDirectory;
                 string currentPath = Environment.GetEnvironmentVariable("PATH") ?? string.Empty;
-                psi.EnvironmentVariables["PATH"] = $"%{phpDir};{toolsDir};{currentPath}";
+                psi.EnvironmentVariables["PATH"] = $"{phpDir};{toolsDir};{currentPath}";
 
                 using var proc = Process.Start(psi);
                 if (proc != null)
@@ -682,6 +682,7 @@ public partial class MainViewModel : ObservableObject, IDisposable
         GC.SuppressFinalize(this);
     }
 }
+
 
 
 

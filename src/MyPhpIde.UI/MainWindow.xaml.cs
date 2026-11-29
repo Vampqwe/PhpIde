@@ -2,290 +2,528 @@ using System;
 using System.IO;
 using System.Threading.Tasks;
 using System.Windows;
+using System.Windows.Controls;
+using System.Windows.Data;
 using System.Windows.Input;
 using System.Windows.Media;
+using System.Windows.Shell;
+using AvalonDock;
+using AvalonDock.Layout;
 using AvalonDock.Themes;
+using ICSharpCode.AvalonEdit;
 using ICSharpCode.AvalonEdit.Highlighting;
 using Microsoft.Web.WebView2.Core;
+using Microsoft.Web.WebView2.Wpf;
 using MyPhpIde.Core.Services;
 using MyPhpIde.UI.Models;
 using MyPhpIde.UI.ViewModels;
+using MyPhpIde.UI.Views;
 
 namespace MyPhpIde.UI;
 
 public partial class MainWindow : Window
 {
     private readonly MainViewModel _viewModel;
+    private DockingManager _dockManager = null!;
+    private LayoutDocument _codeTab = null!;
+    private LayoutDocument _settingsTab = null!;
+    private TextEditor _codeEditor = null!;
+    private WebView2 _previewWebView = null!;
+    private WebView2 _pmaWebView = null!;
+    private WebView2 _docsWebView = null!;
+    private Button _maxBtn = null!;
+    private bool _isLoadingTabText;
 
     public MainWindow()
     {
         InitializeComponent();
-        DockManager.Theme = new Vs2013DarkTheme();
+        WindowChrome.SetWindowChrome(this, new WindowChrome
+        {
+            CaptionHeight = 38,
+            ResizeBorderThickness = new Thickness(6),
+            GlassFrameThickness = new Thickness(0),
+            CornerRadius = new CornerRadius(0)
+        });
 
         _viewModel = new MainViewModel();
         DataContext = _viewModel;
 
+        BuildFullUi();
         ConfigureCodeEditor();
         BindEditorEvents();
         _ = InitializeWebViewsAsync();
 
-        StateChanged += MainWindow_StateChanged;
-        Deactivated += (_, _) => { if (_viewModel.Settings.AutoSave && _viewModel.SelectedTab?.IsModified == true) _viewModel.SaveActiveFileCommand.Execute(null); };
+        StateChanged += (senderObj, eventArgs) => UpdateWindowBounds();
+        Deactivated += (senderObj, eventArgs) =>
+        {
+            if (_viewModel.Settings.AutoSave && _viewModel.SelectedTab?.IsModified == true)
+                _viewModel.SaveActiveFileCommand.Execute(null);
+        };
         UpdateWindowBounds();
 
         string defaultIndex = Path.Combine(_viewModel.CurrentProject.RootPath, "index.php");
         if (File.Exists(defaultIndex))
-        {
             _viewModel.OpenFile(defaultIndex);
-        }
     }
 
-    private async Task InitializeWebViewsAsync()
+    private static Brush BrushFromHex(string hex) => (Brush)new BrushConverter().ConvertFromString(hex)!;
+
+    private void BuildFullUi()
     {
-        try
-        {
-            string userDataFolder = Path.Combine(AppPaths.RuntimeDirectory, "temp", "webview2");
-            Directory.CreateDirectory(userDataFolder);
-            var env = await CoreWebView2Environment.CreateAsync(userDataFolder: userDataFolder);
+        var bgDefault = BrushFromHex("#0D1117");
+        var bgSubtle = BrushFromHex("#161B22");
+        var bgDeep = BrushFromHex("#010409");
+        var borderBrush = BrushFromHex("#30363D");
+        var textPrimary = BrushFromHex("#E6EDF3");
+        var textSecondary = BrushFromHex("#8B949E");
+        var crimson = BrushFromHex("#E63946");
+        var btnStyle = (Style)FindResource("CrimsonActionBtnStyle");
 
-            await PreviewWebView.EnsureCoreWebView2Async(env);
-            await PmaWebView.EnsureCoreWebView2Async(env);
-            await DocsWebView.EnsureCoreWebView2Async(env);
+        RootGrid.RowDefinitions.Add(new RowDefinition { Height = new GridLength(38) });
+        RootGrid.RowDefinitions.Add(new RowDefinition { Height = new GridLength(1, GridUnitType.Star) });
+        RootGrid.RowDefinitions.Add(new RowDefinition { Height = new GridLength(26) });
 
-            // Стартовые страницы в стиле GitHub Dark, пока сервер не запущен
-            string placeholderHtml = @"<html><body style='background:#0D1117;color:#8B949E;font-family:Segoe UI,sans-serif;display:flex;align-items:center;justify-content:center;height:90vh;margin:0;'>
-                <div style='text-align:center;'>
-                    <h2 style='color:#E6EDF3;margin-bottom:8px;'>Локальный сервер остановлен</h2>
-                    <p>Запустите Apache на вкладке <b>Сервер</b>, чтобы открыть страницу.</p>
-                </div></body></html>";
+        // 1. Шапка окна
+        var headerGrid = new Grid();
+        var leftHeader = new StackPanel { Orientation = Orientation.Horizontal, HorizontalAlignment = HorizontalAlignment.Left, VerticalAlignment = VerticalAlignment.Center, Margin = new Thickness(12, 0, 0, 0) };
+        WindowChrome.SetIsHitTestVisibleInChrome(leftHeader, true);
 
-            PreviewWebView.NavigateToString(placeholderHtml);
-            PmaWebView.NavigateToString(placeholderHtml);
+        var logoBadge = new Border { Background = crimson, CornerRadius = new CornerRadius(4), Padding = new Thickness(6, 2, 6, 2), Margin = new Thickness(0, 0, 10, 0) };
+        logoBadge.Child = new TextBlock { Text = "V", FontWeight = FontWeights.Bold, Foreground = Brushes.White, FontSize = 12 };
+        leftHeader.Children.Add(logoBadge);
+        leftHeader.Children.Add(new TextBlock { Text = "V-engine:php-Ide", FontWeight = FontWeights.SemiBold, Foreground = textPrimary, VerticalAlignment = VerticalAlignment.Center, Margin = new Thickness(0, 0, 16, 0) });
 
-            // Проверяем наличие офлайн-документации PHP
-            string docsIndex = Path.Combine(AppPaths.DocsDirectory, "index.html");
-            if (File.Exists(docsIndex))
-            {
-                DocsWebView.Source = new Uri(docsIndex);
-            }
-            else
-            {
-                string docsEmptyHtml = @"<html><body style='background:#0D1117;color:#8B949E;font-family:Segoe UI,sans-serif;display:flex;align-items:center;justify-content:center;height:90vh;margin:0;'>
-                    <div style='text-align:center;'>
-                        <h2 style='color:#E6EDF3;margin-bottom:8px;'>Офлайн-документация PHP</h2>
-                        <p>Поместите распакованный HTML-справочник в папку <code>runtime\docs\index.html</code>.</p>
-                    </div></body></html>";
-                DocsWebView.NavigateToString(docsEmptyHtml);
-            }
+        var menu = new Menu { Background = Brushes.Transparent, Foreground = textSecondary, VerticalAlignment = VerticalAlignment.Center };
+        var mFile = new MenuItem { Header = "Файл" };
+        var miNew = new MenuItem { Header = "Новый проект..." }; miNew.Click += NewProject_Click;
+        var miSave = new MenuItem { Header = "Сохранить (Ctrl+S)", Command = _viewModel.SaveActiveFileCommand };
+        var miExit = new MenuItem { Header = "Выход" }; miExit.Click += (senderObj, eventArgs) => Close();
+        mFile.Items.Add(miNew); mFile.Items.Add(miSave); mFile.Items.Add(new Separator()); mFile.Items.Add(miExit);
 
-            _viewModel.NavigatePreviewRequested += url =>
-            {
-                if (PreviewWebView.CoreWebView2 != null && Uri.TryCreate(url, UriKind.Absolute, out _))
-                    PreviewWebView.CoreWebView2.Navigate(url);
-            };
+        var mRun = new MenuItem { Header = "Запуск" };
+        mRun.Items.Add(new MenuItem { Header = "Запустить серверы (Apache + MariaDB)", Command = _viewModel.StartAllServersCommand });
+        mRun.Items.Add(new MenuItem { Header = "Остановить серверы", Command = _viewModel.StopAllServersCommand });
+        menu.Items.Add(mFile); menu.Items.Add(mRun);
+        leftHeader.Children.Add(menu);
 
-            _viewModel.NavigatePhpMyAdminRequested += url =>
-            {
-                if (PmaWebView.CoreWebView2 != null && Uri.TryCreate(url, UriKind.Absolute, out _))
-                    PmaWebView.CoreWebView2.Navigate(url);
-            };
+        var rightHeader = new StackPanel { Orientation = Orientation.Horizontal, HorizontalAlignment = HorizontalAlignment.Right };
+        WindowChrome.SetIsHitTestVisibleInChrome(rightHeader, true);
+        var minBtn = new Button { Content = "—", Width = 46, Background = Brushes.Transparent, Foreground = textSecondary, BorderThickness = new Thickness(0) };
+        minBtn.Click += (senderObj, eventArgs) => WindowState = WindowState.Minimized;
+        _maxBtn = new Button { Content = "□", Width = 46, Background = Brushes.Transparent, Foreground = textSecondary, BorderThickness = new Thickness(0) };
+        _maxBtn.Click += (senderObj, eventArgs) => WindowState = WindowState == WindowState.Maximized ? WindowState.Normal : WindowState.Maximized;
+        var closeBtn = new Button { Content = "✕", Width = 46, Background = Brushes.Transparent, Foreground = textSecondary, BorderThickness = new Thickness(0) };
+        closeBtn.Click += (senderObj, eventArgs) => Close();
+        rightHeader.Children.Add(minBtn); rightHeader.Children.Add(_maxBtn); rightHeader.Children.Add(closeBtn);
 
-            // Если серверы уже были запущены к моменту инициализации браузера, открываем сразу
-            if (_viewModel.IsApacheRunning)
-            {
-                PreviewWebView.CoreWebView2?.Navigate(_viewModel.PreviewUrl);
-                PmaWebView.CoreWebView2?.Navigate(_viewModel.PhpMyAdminUrl);
-            }
-        }
-        catch (Exception ex)
-        {
-            MessageBox.Show($"Не удалось инициализировать WebView2 Runtime: {ex.Message}", "Внимание", MessageBoxButton.OK, MessageBoxImage.Warning);
-        }
-    }
+        headerGrid.Children.Add(leftHeader);
+        headerGrid.Children.Add(rightHeader);
+        var headerBorder = new Border { Background = bgDeep, BorderBrush = borderBrush, BorderThickness = new Thickness(0, 0, 0, 1), Child = headerGrid };
+        Grid.SetRow(headerBorder, 0);
+        RootGrid.Children.Add(headerBorder);
 
-        private void ApplyEditorSettings()
-    {
-        var s = _viewModel.Settings;
-        CodeEditor.FontFamily = new FontFamily(s.EditorFontFamily);
-        CodeEditor.FontSize = s.EditorFontSize;
-        CodeEditor.WordWrap = s.WordWrap;
-        CodeEditor.ShowLineNumbers = s.ShowLineNumbers;
-        CodeEditor.Options.ConvertTabsToSpaces = s.ConvertTabsToSpaces;
-        CodeEditor.Options.IndentationSize = s.TabSize;
-        CodeEditor.Options.HighlightCurrentLine = s.HighlightCurrentLine;
-    }
+        // 2. Рабочая зона (ActivityBar + AvalonDock)
+        var bodyGrid = new Grid();
+        bodyGrid.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(48) });
+        bodyGrid.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(1, GridUnitType.Star) });
+        Grid.SetRow(bodyGrid, 1);
+        RootGrid.Children.Add(bodyGrid);
 
-    private void ConfigureCodeEditor()
-    {
-        CodeEditor.Options.EnableHyperlinks = false;
-        CodeEditor.Options.EnableEmailHyperlinks = false;
-        ApplyEditorSettings();
-        CodeEditor.Options.EnableHyperlinks = false;
-        CodeEditor.Options.EnableEmailHyperlinks = false;
-        CodeEditor.Options.ConvertTabsToSpaces = true;
-        CodeEditor.Options.IndentationSize = 4;
-        CodeEditor.Options.HighlightCurrentLine = true;
+        var actDock = new DockPanel { LastChildFill = false };
+        var topActs = new StackPanel { Margin = new Thickness(0, 8, 0, 0) };
+        DockPanel.SetDock(topActs, Dock.Top);
+        topActs.Children.Add(new Button { Content = "📁", ToolTip = "Проводник", Height = 44, Background = Brushes.Transparent, Foreground = textPrimary, BorderThickness = new Thickness(0), FontSize = 16 });
+        var botActs = new StackPanel { Margin = new Thickness(0, 0, 0, 8) };
+        DockPanel.SetDock(botActs, Dock.Bottom);
+        var gearBtn = new Button { Content = "⚙", ToolTip = "Настройки IDE и проекта", Height = 44, Background = Brushes.Transparent, Foreground = textSecondary, BorderThickness = new Thickness(0), FontSize = 18, Cursor = Cursors.Hand };
+        gearBtn.Click += (senderObj, eventArgs) => _settingsTab.IsSelected = true;
+        botActs.Children.Add(gearBtn);
+        actDock.Children.Add(topActs); actDock.Children.Add(botActs);
 
-        CodeEditor.TextArea.TextView.CurrentLineBackground = new SolidColorBrush(Color.FromArgb(40, 56, 139, 253));
-        CodeEditor.TextArea.TextView.CurrentLineBorder = new Pen(new SolidColorBrush(Color.FromArgb(60, 56, 139, 253)), 1);
-    }
+        var actBorder = new Border { Background = bgDeep, BorderBrush = borderBrush, BorderThickness = new Thickness(0, 0, 1, 0), Child = actDock };
+        Grid.SetColumn(actBorder, 0);
+        bodyGrid.Children.Add(actBorder);
 
-        private bool _isLoadingTabText;
+        // Проводник
+        var expGrid = new Grid { Background = bgSubtle };
+        expGrid.RowDefinitions.Add(new RowDefinition { Height = GridLength.Auto });
+        expGrid.RowDefinitions.Add(new RowDefinition { Height = new GridLength(1, GridUnitType.Star) });
 
-    private void BindEditorEvents()
-    {
-        _viewModel.FileOpened += (filePath, content) =>
-        {
-            _isLoadingTabText = true;
-            CodeEditor.Text = content;
-            _isLoadingTabText = false;
+        var projBar = new Grid { Margin = new Thickness(10) };
+        projBar.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(1, GridUnitType.Star) });
+        projBar.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
 
-            if (string.IsNullOrEmpty(filePath))
-            {
-                CodeEditor.SyntaxHighlighting = null;
-                return;
-            }
+        var projCombo = new ComboBox { Height = 30, Padding = new Thickness(8, 4, 8, 4), FontWeight = FontWeights.SemiBold };
+        projCombo.SetBinding(ItemsControl.ItemsSourceProperty, new Binding("AvailableProjects"));
+        projCombo.SetBinding(System.Windows.Controls.Primitives.Selector.SelectedItemProperty, new Binding("SelectedProjectName"));
+        Grid.SetColumn(projCombo, 0);
 
-            string ext = Path.GetExtension(filePath);
-            var def = HighlightingManager.Instance.GetDefinitionByExtension(ext);
-            if (def != null)
-            {
-                foreach (var color in def.NamedHighlightingColors)
-                {
-                    string name = color.Name.ToLowerInvariant();
-                    if (name.Contains("string") || name.Contains("char"))
-                        color.Foreground = new SimpleHighlightingBrush(Color.FromRgb(165, 214, 255));
-                    else if (name.Contains("keyword") || name.Contains("modifier") || name.Contains("statement"))
-                        color.Foreground = new SimpleHighlightingBrush(Color.FromRgb(255, 123, 114));
-                    else if (name.Contains("comment"))
-                        color.Foreground = new SimpleHighlightingBrush(Color.FromRgb(139, 148, 158));
-                    else if (name.Contains("number") || name.Contains("digit") || name.Contains("bool"))
-                        color.Foreground = new SimpleHighlightingBrush(Color.FromRgb(121, 192, 255));
-                    else if (name.Contains("method") || name.Contains("function"))
-                        color.Foreground = new SimpleHighlightingBrush(Color.FromRgb(210, 168, 255));
-                    else if (name.Contains("var"))
-                        color.Foreground = new SimpleHighlightingBrush(Color.FromRgb(255, 166, 87));
-                }
-            }
-            CodeEditor.SyntaxHighlighting = def;
-            CodeTab.IsSelected = true;
-        };
+        var addProjBtn = new Button { Content = "+", ToolTip = "Создать новый проект", Width = 30, Height = 30, Margin = new Thickness(6, 0, 0, 0), Style = btnStyle, FontSize = 16 };
+        addProjBtn.Click += NewProject_Click;
+        Grid.SetColumn(addProjBtn, 1);
+        projBar.Children.Add(projCombo); projBar.Children.Add(addProjBtn);
+        Grid.SetRow(projBar, 0);
+        expGrid.Children.Add(projBar);
 
-        _viewModel.RequestEditorText += () => CodeEditor.Text;
-        _viewModel.EditorSettingsChanged += ApplyEditorSettings;
+        var tree = new TreeView { Background = Brushes.Transparent, BorderThickness = new Thickness(0), Margin = new Thickness(6, 0, 6, 0) };
+        tree.SetBinding(ItemsControl.ItemsSourceProperty, new Binding("ProjectFiles"));
+        tree.SelectedItemChanged += (_, e) => { if (e.NewValue is FileTreeItem item && !item.IsDirectory) _viewModel.OpenFile(item.FullPath); };
+        var treeFactory = new FrameworkElementFactory(typeof(StackPanel));
+        treeFactory.SetValue(StackPanel.OrientationProperty, Orientation.Horizontal);
+        var icoF = new FrameworkElementFactory(typeof(TextBlock));
+        icoF.SetBinding(TextBlock.TextProperty, new Binding("Icon"));
+        icoF.SetValue(MarginProperty, new Thickness(0, 0, 6, 0));
+var namF = new FrameworkElementFactory(typeof(TextBlock));
+namF.SetBinding(TextBlock.TextProperty, new Binding("Name"));
+namF.SetValue(ForegroundProperty, textPrimary);
+treeFactory.AppendChild(icoF); treeFactory.AppendChild(namF);
+tree.ItemTemplate = new HierarchicalDataTemplate(typeof(FileTreeItem)) { ItemsSource = new Binding("Children"), VisualTree = treeFactory };
+Grid.SetRow(tree, 1);
+expGrid.Children.Add(tree);
+var explorerPane = new LayoutAnchorablePane { DockWidth = new GridLength(260) };
+explorerPane.Children.Add(new LayoutAnchorable { Title = "Проводник", CanClose = false, CanHide = false, Content = expGrid });
+// Вкладка Код с табами открытых файлов
+var codeGrid = new Grid { Background = bgDefault };
+codeGrid.RowDefinitions.Add(new RowDefinition { Height = new GridLength(34) });
+codeGrid.RowDefinitions.Add(new RowDefinition { Height = new GridLength(1, GridUnitType.Star) });
+var tabsList = new ListBox { Background = Brushes.Transparent, BorderThickness = new Thickness(0) };
+tabsList.SetBinding(ItemsControl.ItemsSourceProperty, new Binding("OpenTabs"));
+tabsList.SetBinding(System.Windows.Controls.Primitives.Selector.SelectedItemProperty, new Binding("SelectedTab") { Mode = BindingMode.TwoWay });
+var pFactory = new FrameworkElementFactory(typeof(StackPanel));
+pFactory.SetValue(StackPanel.OrientationProperty, Orientation.Horizontal);
+tabsList.ItemsPanel = new ItemsPanelTemplate(pFactory);
+var tStack = new FrameworkElementFactory(typeof(StackPanel));
+tStack.SetValue(StackPanel.OrientationProperty, Orientation.Horizontal);
+tStack.SetValue(MarginProperty, new Thickness(6, 2, 6, 2));
+var tTxt = new FrameworkElementFactory(typeof(TextBlock));
+tTxt.SetBinding(TextBlock.TextProperty, new Binding("DisplayTitle"));
+tTxt.SetValue(ForegroundProperty, textPrimary);
+tTxt.SetValue(MarginProperty, new Thickness(0, 0, 8, 0));
+var tClose = new FrameworkElementFactory(typeof(Button));
+tClose.SetValue(ContentProperty, "×");
+tClose.SetValue(WidthProperty, 18.0); tClose.SetValue(HeightProperty, 18.0);
+tClose.SetValue(BackgroundProperty, Brushes.Transparent); tClose.SetValue(ForegroundProperty, textSecondary);
+tClose.SetValue(BorderThicknessProperty, new Thickness(0));
+tClose.AddHandler(System.Windows.Controls.Primitives.ButtonBase.ClickEvent, new RoutedEventHandler((s, eventArgs) => { if ((s as FrameworkElement)?.DataContext is OpenFileTab t) _viewModel.CloseTabCommand.Execute(t); }));
+tStack.AppendChild(tTxt); tStack.AppendChild(tClose);
+tabsList.ItemTemplate = new DataTemplate { VisualTree = tStack };
+var tabsBorder = new Border { Background = bgDeep, BorderBrush = borderBrush, BorderThickness = new Thickness(0, 0, 0, 1), Child = tabsList };
+Grid.SetRow(tabsBorder, 0);
+codeGrid.Children.Add(tabsBorder);
+_codeEditor = new TextEditor { Background = bgDefault, Foreground = textPrimary, FontFamily = new FontFamily("Consolas"), FontSize = 14, ShowLineNumbers = true, LineNumbersForeground = BrushFromHex("#484F58"), Padding = new Thickness(10, 8, 10, 8) };
+Grid.SetRow(_codeEditor, 1);
+codeGrid.Children.Add(_codeEditor);
+_codeTab = new LayoutDocument { Title = "Код", CanClose = false, Content = codeGrid };
+        // Просмотр
+        var prevGrid = new Grid { Background = bgDefault };
+        prevGrid.RowDefinitions.Add(new RowDefinition { Height = new GridLength(38) });
+        prevGrid.RowDefinitions.Add(new RowDefinition { Height = new GridLength(1, GridUnitType.Star) });
 
-        CodeEditor.TextChanged += (_, _) =>
-        {
-            if (!_isLoadingTabText && _viewModel.SelectedTab != null)
-            {
-                _viewModel.SelectedTab.Content = CodeEditor.Text;
-                _viewModel.SelectedTab.IsModified = true;
-            }
-        };
+        var navGrid = new Grid();
+        navGrid.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
+        navGrid.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(1, GridUnitType.Star) });
+        navGrid.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
 
-        CodeEditor.TextArea.Caret.PositionChanged += (_, _) =>
-        {
-            var loc = CodeEditor.TextArea.Caret.Location;
-            _viewModel.CursorPositionText = $"Ln {loc.Line}, Col {loc.Column}";
-        };
-    }
+        var navBtns = new StackPanel { Orientation = Orientation.Horizontal, Margin = new Thickness(0, 0, 8, 0) };
+        var bBack = new Button { Content = "←", Width = 28, Height = 26, Background = BrushFromHex("#21262D"), Foreground = textPrimary, BorderThickness = new Thickness(0), Margin = new Thickness(0, 0, 4, 0) };
+        bBack.Click += (senderObj, eventArgs) => { if (_previewWebView.CanGoBack) _previewWebView.GoBack(); };
+        var bFwd = new Button { Content = "→", Width = 28, Height = 26, Background = BrushFromHex("#21262D"), Foreground = textPrimary, BorderThickness = new Thickness(0), Margin = new Thickness(0, 0, 4, 0) };
+        bFwd.Click += (senderObj, eventArgs) => { if (_previewWebView.CanGoForward) _previewWebView.GoForward(); };
+        var bRel = new Button { Content = "↻", Width = 28, Height = 26, Background = BrushFromHex("#21262D"), Foreground = textPrimary, BorderThickness = new Thickness(0) };
+        bRel.Click += (senderObj, eventArgs) => _previewWebView.Reload();
+        navBtns.Children.Add(bBack); navBtns.Children.Add(bFwd); navBtns.Children.Add(bRel);
+        Grid.SetColumn(navBtns, 0);
 
-    private void FileTree_SelectedItemChanged(object sender, RoutedPropertyChangedEventArgs<object> e)
-    {
-        if (e.NewValue is FileTreeItem item && !item.IsDirectory)
-        {
-            _viewModel.OpenFile(item.FullPath);
-        }
-    }
+        var urlBox = new TextBox { Background = bgDefault, Foreground = textPrimary, BorderBrush = borderBrush, Padding = new Thickness(8, 3, 8, 3), VerticalContentAlignment = VerticalAlignment.Center, FontFamily = new FontFamily("Consolas") };
+        urlBox.SetBinding(TextBox.TextProperty, new Binding("PreviewUrl") { UpdateSourceTrigger = UpdateSourceTrigger.PropertyChanged });
+        urlBox.KeyDown += (_, e) => { if (e.Key == Key.Enter) _viewModel.NavigatePreviewCommand.Execute(null); };
+        Grid.SetColumn(urlBox, 1);
 
-    private void PreviewBack_Click(object sender, RoutedEventArgs e)
-    {
-        if (PreviewWebView.CanGoBack) PreviewWebView.GoBack();
-    }
+        var goBtn = new Button { Content = "Перейти", Command = _viewModel.NavigatePreviewCommand, Style = btnStyle, Padding = new Thickness(12, 0, 12, 0), Height = 26, Margin = new Thickness(8, 0, 0, 0) };
+        Grid.SetColumn(goBtn, 2);
 
-    private void PreviewForward_Click(object sender, RoutedEventArgs e)
-    {
-        if (PreviewWebView.CanGoForward) PreviewWebView.GoForward();
-    }
+        navGrid.Children.Add(navBtns); navGrid.Children.Add(urlBox); navGrid.Children.Add(goBtn);
+        var navBorder = new Border { Background = bgSubtle, BorderBrush = borderBrush, BorderThickness = new Thickness(0, 0, 0, 1), Padding = new Thickness(8, 4, 8, 4), Child = navGrid };
+        Grid.SetRow(navBorder, 0);
+        prevGrid.Children.Add(navBorder);
 
-    private void PreviewReload_Click(object sender, RoutedEventArgs e) => PreviewWebView.Reload();
+        _previewWebView = new WebView2 { DefaultBackgroundColor = System.Drawing.Color.FromArgb(13, 17, 23) };
+        Grid.SetRow(_previewWebView, 1);
+        prevGrid.Children.Add(_previewWebView);
 
-    private void PreviewUrl_KeyDown(object sender, KeyEventArgs e)
-    {
-        if (e.Key == Key.Enter)
-        {
-            _viewModel.NavigatePreviewCommand.Execute(null);
-        }
-    }
+        _pmaWebView = new WebView2 { DefaultBackgroundColor = System.Drawing.Color.FromArgb(13, 17, 23) };
+        _docsWebView = new WebView2 { DefaultBackgroundColor = System.Drawing.Color.FromArgb(13, 17, 23) };
 
-    private void TerminalInput_KeyDown(object sender, KeyEventArgs e)
+        // Вкладка Сервер
+        var srvStack = new StackPanel { MaxWidth = 680, HorizontalAlignment = HorizontalAlignment.Left };
+        srvStack.Children.Add(new TextBlock { Text = "Центр управления локальным сервером", FontSize = 18, FontWeight = FontWeights.SemiBold, Foreground = textPrimary, Margin = new Thickness(0, 0, 0, 16) });
+        var srvBtns = new StackPanel { Orientation = Orientation.Horizontal, Margin = new Thickness(0, 0, 0, 20) };
+        srvBtns.Children.Add(new Button { Content = "▶ Запустить всё", Command = _viewModel.StartAllServersCommand, Style = btnStyle, Padding = new Thickness(16, 8, 16, 8), Height = 36, Margin = new Thickness(0, 0, 12, 0) });
+        srvBtns.Children.Add(new Button { Content = "■ Остановить всё", Command = _viewModel.StopAllServersCommand, Background = BrushFromHex("#21262D"), Foreground = textPrimary, BorderBrush = borderBrush, Padding = new Thickness(16, 8, 16, 8), Height = 36 });
+        srvStack.Children.Add(srvBtns);
+
+        var apCard = new Border { Background = bgSubtle, BorderBrush = borderBrush, BorderThickness = new Thickness(1), CornerRadius = new CornerRadius(8), Padding = new Thickness(16), Margin = new Thickness(0, 0, 0, 14) };
+        var apRow = new StackPanel { Orientation = Orientation.Horizontal, Margin = new Thickness(0, 10, 0, 0) };
+        apRow.Children.Add(new TextBlock { Text = "Порт:", Foreground = textSecondary, VerticalAlignment = VerticalAlignment.Center, Margin = new Thickness(0, 0, 8, 0) });
+        var apPort = new TextBox { Width = 70, Height = 28, Background = bgDefault, Foreground = textPrimary, BorderBrush = borderBrush, Padding = new Thickness(6, 3, 6, 3), Margin = new Thickness(0, 0, 20, 0) };
+        apPort.SetBinding(TextBox.TextProperty, new Binding("ApachePort") { UpdateSourceTrigger = UpdateSourceTrigger.PropertyChanged });
+        apRow.Children.Add(apPort);
+        apRow.Children.Add(new TextBlock { Text = "PHP:", Foreground = textSecondary, VerticalAlignment = VerticalAlignment.Center, Margin = new Thickness(0, 0, 8, 0) });
+        var phpCb = new ComboBox { Width = 90, Height = 28, Margin = new Thickness(0, 0, 20, 0) };
+        phpCb.SetBinding(ItemsControl.ItemsSourceProperty, new Binding("AvailablePhpVersions"));
+        phpCb.SetBinding(System.Windows.Controls.Primitives.Selector.SelectedItemProperty, new Binding("SelectedPhpVersion"));
+        apRow.Children.Add(phpCb);
+        apRow.Children.Add(new Button { Content = "Старт / Стоп", Command = _viewModel.ToggleApacheCommand, Width = 110, Height = 28, Background = BrushFromHex("#21262D"), Foreground = textPrimary, BorderBrush = borderBrush });
+        var apInner = new StackPanel();
+        apInner.Children.Add(new TextBlock { Text = "Apache HTTP Server + PHP", FontWeight = FontWeights.SemiBold, FontSize = 14.5, Foreground = textPrimary });
+        apInner.Children.Add(apRow);
+        apCard.Child = apInner;
+        srvStack.Children.Add(apCard);
+
+        var dbCard = new Border { Background = bgSubtle, BorderBrush = borderBrush, BorderThickness = new Thickness(1), CornerRadius = new CornerRadius(8), Padding = new Thickness(16) };
+        var dbRow = new StackPanel { Orientation = Orientation.Horizontal, Margin = new Thickness(0, 10, 0, 0) };
+        dbRow.Children.Add(new TextBlock { Text = "Порт:", Foreground = textSecondary, VerticalAlignment = VerticalAlignment.Center, Margin = new Thickness(0, 0, 8, 0) });
+        var dbPort = new TextBox { Width = 70, Height = 28, Background = bgDefault, Foreground = textPrimary, BorderBrush = borderBrush, Padding = new Thickness(6, 3, 6, 3), Margin = new Thickness(0, 0, 20, 0) };
+        dbPort.SetBinding(TextBox.TextProperty, new Binding("MySqlPort") { UpdateSourceTrigger = UpdateSourceTrigger.PropertyChanged });
+        dbRow.Children.Add(dbPort);
+        dbRow.Children.Add(new Button { Content = "Старт / Стоп", Command = _viewModel.ToggleMariaDbCommand, Width = 110, Height = 28, Background = BrushFromHex("#21262D"), Foreground = textPrimary, BorderBrush = borderBrush });
+        var dbInner = new StackPanel();
+        dbInner.Children.Add(new TextBlock { Text = "MariaDB / MySQL Server", FontWeight = FontWeights.SemiBold, FontSize = 14.5, Foreground = textPrimary });
+        dbInner.Children.Add(dbRow);
+        dbCard.Child = dbInner;
+        srvStack.Children.Add(dbCard);
+
+        // Вкладка GitHub
+        var gitStack = new StackPanel { MaxWidth = 720, HorizontalAlignment = HorizontalAlignment.Left, Margin = new Thickness(24) };
+        var gitHead = new StackPanel { Orientation = Orientation.Horizontal, Margin = new Thickness(0, 0, 0, 16) };
+        gitHead.Children.Add(new TextBlock { Text = "Git / GitHub репозиторий", FontSize = 18, FontWeight = FontWeights.SemiBold, Foreground = textPrimary, Margin = new Thickness(0, 0, 20, 0) });
+        gitHead.Children.Add(new Button { Content = "Git Init", Command = _viewModel.InitGitCommand, Background = BrushFromHex("#21262D"), Foreground = textPrimary, BorderBrush = borderBrush, Padding = new Thickness(12, 5, 12, 5), Margin = new Thickness(0, 0, 8, 0) });
+        gitHead.Children.Add(new Button { Content = "Обновить", Command = _viewModel.RefreshGitStatusCommand, Background = BrushFromHex("#21262D"), Foreground = textPrimary, BorderBrush = borderBrush, Padding = new Thickness(12, 5, 12, 5) });
+        gitStack.Children.Add(gitHead);
+        var gitUrl = new TextBox { Height = 30, Background = bgSubtle, Foreground = textPrimary, BorderBrush = borderBrush, Padding = new Thickness(8, 4, 8, 4), Margin = new Thickness(0, 0, 0, 10) };
+        gitUrl.SetBinding(TextBox.TextProperty, new Binding("GitRemoteUrl") { UpdateSourceTrigger = UpdateSourceTrigger.PropertyChanged });
+        var gitTok = new TextBox { Height = 30, Background = bgSubtle, Foreground = textPrimary, BorderBrush = borderBrush, Padding = new Thickness(8, 4, 8, 4), Margin = new Thickness(0, 0, 0, 12) };
+        gitTok.SetBinding(TextBox.TextProperty, new Binding("GitToken") { UpdateSourceTrigger = UpdateSourceTrigger.PropertyChanged });
+        var gitList = new ListBox { Height = 110, Background = bgSubtle, Foreground = textPrimary, BorderBrush = borderBrush, Margin = new Thickness(0, 0, 0, 12) };
+gitList.SetBinding(ItemsControl.ItemsSourceProperty, new Binding("GitChanges"));
+var gitMsg = new TextBox { Height = 32, Background = bgSubtle, Foreground = textPrimary, BorderBrush = borderBrush, Padding = new Thickness(8, 5, 8, 5), Margin = new Thickness(0, 0, 0, 12) };
+gitMsg.SetBinding(TextBox.TextProperty, new Binding("CommitMessage") { UpdateSourceTrigger = UpdateSourceTrigger.PropertyChanged });
+var gitBtns = new StackPanel { Orientation = Orientation.Horizontal };
+gitBtns.Children.Add(new Button { Content = "Commit All", Command = _viewModel.CommitGitCommand, Style = btnStyle, Padding = new Thickness(16, 6, 16, 6), Height = 32, Margin = new Thickness(0, 0, 10, 0) });
+gitBtns.Children.Add(new Button { Content = "Push ↑", Command = _viewModel.PushGitCommand, Background = BrushFromHex("#21262D"), Foreground = textPrimary, BorderBrush = borderBrush, Padding = new Thickness(16, 6, 16, 6), Height = 32, Margin = new Thickness(0, 0, 10, 0) });
+gitBtns.Children.Add(new Button { Content = "Pull ↓", Command = _viewModel.PullGitCommand, Background = BrushFromHex("#21262D"), Foreground = textPrimary, BorderBrush = borderBrush, Padding = new Thickness(16, 6, 16, 6), Height = 32 });
+gitStack.Children.Add(new TextBlock { Text = "URL репозитория:", Foreground = textSecondary, FontSize = 12, Margin = new Thickness(0, 0, 0, 4) });
+gitStack.Children.Add(gitUrl);
+gitStack.Children.Add(new TextBlock { Text = "GitHub PAT:", Foreground = textSecondary, FontSize = 12, Margin = new Thickness(0, 0, 0, 4) });
+gitStack.Children.Add(gitTok); gitStack.Children.Add(gitList); gitStack.Children.Add(gitMsg); gitStack.Children.Add(gitBtns);
+_settingsTab = new LayoutDocument { Title = "Настройки", CanClose = false, Content = new SettingsView() };
+var docPane = new LayoutDocumentPane();
+docPane.Children.Add(_codeTab);
+docPane.Children.Add(new LayoutDocument { Title = "Просмотр", CanClose = false, Content = prevGrid });
+docPane.Children.Add(new LayoutDocument { Title = "phpMyAdmin", CanClose = false, Content = _pmaWebView });
+docPane.Children.Add(new LayoutDocument { Title = "GitHub", CanClose = false, Content = new ScrollViewer { Background = bgDefault, Content = gitStack } });
+docPane.Children.Add(new LayoutDocument { Title = "Сервер", CanClose = false, Content = new Border { Background = bgDefault, Padding = new Thickness(24), Child = srvStack } });
+docPane.Children.Add(new LayoutDocument { Title = "Документация", CanClose = false, Content = _docsWebView });
+docPane.Children.Add(_settingsTab);
+// Нижние панели
+var outBox = new TextBox { IsReadOnly = true, Background = Brushes.Transparent, BorderThickness = new Thickness(0), Foreground = textSecondary, FontFamily = new FontFamily("Consolas"), TextWrapping = TextWrapping.Wrap };
+outBox.SetBinding(TextBox.TextProperty, new Binding("OutputLogs") { Mode = BindingMode.OneWay });
+var termGrid = new Grid { Background = bgDeep, Margin = new Thickness(8) };
+termGrid.RowDefinitions.Add(new RowDefinition { Height = new GridLength(1, GridUnitType.Star) });
+termGrid.RowDefinitions.Add(new RowDefinition { Height = new GridLength(30) });
+var termOut = new TextBox { IsReadOnly = true, Background = Brushes.Transparent, BorderThickness = new Thickness(0), Foreground = textPrimary, FontFamily = new FontFamily("Consolas"), FontSize = 12.5, TextWrapping = TextWrapping.Wrap };
+termOut.SetBinding(TextBox.TextProperty, new Binding("TerminalOutput") { Mode = BindingMode.OneWay });
+var termScroll = new ScrollViewer { VerticalScrollBarVisibility = ScrollBarVisibility.Auto, Content = termOut };
+Grid.SetRow(termScroll, 0);
+var termInGrid = new Grid { Margin = new Thickness(0, 4, 0, 0) };
+termInGrid.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
+termInGrid.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(1, GridUnitType.Star) });
+var psPrompt = new TextBlock { Text = "PS >", Foreground = BrushFromHex("#FF4D5A"), FontFamily = new FontFamily("Consolas"), FontWeight = FontWeights.Bold, VerticalAlignment = VerticalAlignment.Center, Margin = new Thickness(0, 0, 8, 0) };
+var termIn = new TextBox { Background = bgDefault, Foreground = textPrimary, BorderBrush = borderBrush, Padding = new Thickness(6, 2, 6, 2), FontFamily = new FontFamily("Consolas") };
+termIn.SetBinding(TextBox.TextProperty, new Binding("TerminalInput") { UpdateSourceTrigger = UpdateSourceTrigger.PropertyChanged });
+termIn.KeyDown += (_, e) => { if (e.Key == Key.Enter) { _viewModel.ExecuteTerminalCommand.Execute(null); e.Handled = true; } };
+Grid.SetColumn(psPrompt, 0); Grid.SetColumn(termIn, 1);
+termInGrid.Children.Add(psPrompt); termInGrid.Children.Add(termIn);
+Grid.SetRow(termInGrid, 1);
+termGrid.Children.Add(termScroll); termGrid.Children.Add(termInGrid);
+var probList = new ListBox { Background = bgDeep, BorderThickness = new Thickness(0), Foreground = textPrimary, Margin = new Thickness(8) };
+probList.SetBinding(ItemsControl.ItemsSourceProperty, new Binding("Problems"));
+var dbgGrid = new Grid { Background = bgDeep, Margin = new Thickness(8) };
+dbgGrid.RowDefinitions.Add(new RowDefinition { Height = new GridLength(34) });
+dbgGrid.RowDefinitions.Add(new RowDefinition { Height = new GridLength(1, GridUnitType.Star) });
+var dbgBtns = new StackPanel { Orientation = Orientation.Horizontal, Margin = new Thickness(0, 0, 0, 6) };
+dbgBtns.Children.Add(new Button { Content = "Xdebug Start / Stop", Command = _viewModel.ToggleXdebugListenerCommand, Style = btnStyle, Padding = new Thickness(12, 4, 12, 4), Height = 26, Margin = new Thickness(0, 0, 10, 0) });
+dbgBtns.Children.Add(new Button { Content = "Step Over", Command = _viewModel.DebugStepOverCommand, Background = BrushFromHex("#21262D"), Foreground = textPrimary, BorderBrush = borderBrush, Padding = new Thickness(10, 4, 10, 4), Height = 26, Margin = new Thickness(0, 0, 6, 0) });
+dbgBtns.Children.Add(new Button { Content = "Step Into", Command = _viewModel.DebugStepIntoCommand, Background = BrushFromHex("#21262D"), Foreground = textPrimary, BorderBrush = borderBrush, Padding = new Thickness(10, 4, 10, 4), Height = 26, Margin = new Thickness(0, 0, 6, 0) });
+dbgBtns.Children.Add(new Button { Content = "Continue", Command = _viewModel.DebugContinueCommand, Background = BrushFromHex("#21262D"), Foreground = textPrimary, BorderBrush = borderBrush, Padding = new Thickness(10, 4, 10, 4), Height = 26, Margin = new Thickness(0, 0, 14, 0) });
+var dbgStatus = new TextBlock { Foreground = textSecondary, VerticalAlignment = VerticalAlignment.Center, FontSize = 12 };
+dbgStatus.SetBinding(TextBlock.TextProperty, new Binding("DebugStatusText"));
+dbgBtns.Children.Add(dbgStatus);
+Grid.SetRow(dbgBtns, 0);
+var dbgBody = new Grid();
+dbgBody.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(1, GridUnitType.Star) });
+dbgBody.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(12) });
+dbgBody.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(1, GridUnitType.Star) });
+var dbgVars = new ListBox { Background = bgDefault, Foreground = textPrimary, BorderBrush = borderBrush };
+dbgVars.SetBinding(ItemsControl.ItemsSourceProperty, new Binding("DebugVariables"));
+var dbgLogs = new TextBox { IsReadOnly = true, Background = bgDefault, Foreground = textSecondary, BorderBrush = borderBrush, FontFamily = new FontFamily("Consolas"), FontSize = 12, TextWrapping = TextWrapping.Wrap };
+dbgLogs.SetBinding(TextBox.TextProperty, new Binding("DebugLogs") { Mode = BindingMode.OneWay });
+Grid.SetColumn(dbgVars, 0); Grid.SetColumn(dbgLogs, 2);
+dbgBody.Children.Add(dbgVars); dbgBody.Children.Add(dbgLogs);
+Grid.SetRow(dbgBody, 1);
+dbgGrid.Children.Add(dbgBtns); dbgGrid.Children.Add(dbgBody);
+var botPane = new LayoutAnchorablePane { DockHeight = new GridLength(210) };
+botPane.Children.Add(new LayoutAnchorable { Title = "OUTPUT", CanClose = false, Content = new ScrollViewer { Background = bgDeep, Margin = new Thickness(8), Content = outBox } });
+botPane.Children.Add(new LayoutAnchorable { Title = "TERMINAL", CanClose = false, Content = termGrid });
+botPane.Children.Add(new LayoutAnchorable { Title = "PROBLEMS", CanClose = false, Content = probList });
+botPane.Children.Add(new LayoutAnchorable { Title = "DEBUG", CanClose = false, Content = dbgGrid });
+var centerPanel = new LayoutPanel { Orientation = Orientation.Vertical };
+centerPanel.Children.Add(docPane);
+centerPanel.Children.Add(botPane);
+var mainPanel = new LayoutPanel { Orientation = Orientation.Horizontal };
+mainPanel.Children.Add(explorerPane);
+mainPanel.Children.Add(centerPanel);
+_dockManager = new DockingManager { Background = bgDefault, Theme = new Vs2013DarkTheme(), Layout = new LayoutRoot { RootPanel = mainPanel } };
+Grid.SetColumn(_dockManager, 1);
+bodyGrid.Children.Add(_dockManager);
+// 3. Статус-бар
+var sbGrid = new Grid();
+var sbLeft = new StackPanel { Orientation = Orientation.Horizontal, HorizontalAlignment = HorizontalAlignment.Left, VerticalAlignment = VerticalAlignment.Center };
+sbLeft.Children.Add(new TextBlock { Text = "● Apache", Foreground = textSecondary, FontSize = 11.5, Margin = new Thickness(0, 0, 16, 0) });
+sbLeft.Children.Add(new TextBlock { Text = "● MySQL", Foreground = textSecondary, FontSize = 11.5, Margin = new Thickness(0, 0, 16, 0) });
+var phpVerTxt = new TextBlock { Foreground = textPrimary, FontWeight = FontWeights.SemiBold, FontSize = 11.5 };
+phpVerTxt.SetBinding(TextBlock.TextProperty, new Binding("PhpVersionDisplay"));
+sbLeft.Children.Add(phpVerTxt);
+var sbRight = new StackPanel { Orientation = Orientation.Horizontal, HorizontalAlignment = HorizontalAlignment.Right, VerticalAlignment = VerticalAlignment.Center };
+var gitBrTxt = new TextBlock { Foreground = textSecondary, FontSize = 11.5, Margin = new Thickness(0, 0, 16, 0) };
+gitBrTxt.SetBinding(TextBlock.TextProperty, new Binding("GitBranchDisplay"));
+var curTxt = new TextBlock { Foreground = textSecondary, FontSize = 11.5, Margin = new Thickness(0, 0, 16, 0) };
+curTxt.SetBinding(TextBlock.TextProperty, new Binding("CursorPositionText"));
+sbRight.Children.Add(gitBrTxt); sbRight.Children.Add(curTxt);
+sbRight.Children.Add(new TextBlock { Text = "UTF-8", Foreground = textSecondary, FontSize = 11.5 });
+sbGrid.Children.Add(sbLeft); sbGrid.Children.Add(sbRight);
+var sbBorder = new Border { Background = bgDeep, BorderBrush = borderBrush, BorderThickness = new Thickness(0, 1, 0, 0), Padding = new Thickness(12, 0, 12, 0), Child = sbGrid };
+Grid.SetRow(sbBorder, 2);
+RootGrid.Children.Add(sbBorder);
+}
+private async Task InitializeWebViewsAsync()
 {
-if (e.Key == Key.Enter)
+try
 {
-_viewModel.ExecuteTerminalCommand.Execute(null);
+string userDataFolder = Path.Combine(AppPaths.RuntimeDirectory, "temp", "webview2");
+Directory.CreateDirectory(userDataFolder);
+var env = await CoreWebView2Environment.CreateAsync(userDataFolder: userDataFolder);
+await _previewWebView.EnsureCoreWebView2Async(env);
+await _pmaWebView.EnsureCoreWebView2Async(env);
+await _docsWebView.EnsureCoreWebView2Async(env);
+string placeholder = "Локальный сервер остановленЗапустите Apache на вкладке Сервер.";
+_previewWebView.NavigateToString(placeholder);
+_pmaWebView.NavigateToString(placeholder);
+string docsIndex = Path.Combine(AppPaths.DocsDirectory, "index.html");
+if (File.Exists(docsIndex)) _docsWebView.Source = new Uri(docsIndex);
+_viewModel.NavigatePreviewRequested += url => { if (_previewWebView.CoreWebView2 != null && Uri.TryCreate(url, UriKind.Absolute, out _)) _previewWebView.CoreWebView2.Navigate(url); };
+_viewModel.NavigatePhpMyAdminRequested += url => { if (_pmaWebView.CoreWebView2 != null && Uri.TryCreate(url, UriKind.Absolute, out _)) _pmaWebView.CoreWebView2.Navigate(url); };
+if (_viewModel.IsApacheRunning)
+{
+_previewWebView.CoreWebView2?.Navigate(_viewModel.PreviewUrl);
+_pmaWebView.CoreWebView2?.Navigate(_viewModel.PhpMyAdminUrl);
+}
+}
+catch { }
+}
+private void ApplyEditorSettings()
+{
+var s = _viewModel.Settings;
+_codeEditor.FontFamily = new FontFamily(s.EditorFontFamily);
+_codeEditor.FontSize = s.EditorFontSize;
+_codeEditor.WordWrap = s.WordWrap;
+_codeEditor.ShowLineNumbers = s.ShowLineNumbers;
+_codeEditor.Options.ConvertTabsToSpaces = s.ConvertTabsToSpaces;
+_codeEditor.Options.IndentationSize = s.TabSize;
+_codeEditor.Options.HighlightCurrentLine = s.HighlightCurrentLine;
+}
+private void ConfigureCodeEditor()
+{
+_codeEditor.Options.EnableHyperlinks = false;
+_codeEditor.Options.EnableEmailHyperlinks = false;
+ApplyEditorSettings();
+_codeEditor.TextArea.TextView.CurrentLineBackground = new SolidColorBrush(Color.FromArgb(40, 56, 139, 253));
+_codeEditor.TextArea.TextView.CurrentLineBorder = new Pen(new SolidColorBrush(Color.FromArgb(60, 56, 139, 253)), 1);
+}
+private void BindEditorEvents()
+{
+_viewModel.FileOpened += (filePath, content) =>
+{
+_isLoadingTabText = true;
+_codeEditor.Text = content;
+_isLoadingTabText = false;
+if (string.IsNullOrEmpty(filePath)) { _codeEditor.SyntaxHighlighting = null; return; }
+var def = HighlightingManager.Instance.GetDefinitionByExtension(Path.GetExtension(filePath));
+if (def != null)
+{
+foreach (var color in def.NamedHighlightingColors)
+{
+string name = color.Name.ToLowerInvariant();
+if (name.Contains("string") || name.Contains("char")) color.Foreground = new SimpleHighlightingBrush(Color.FromRgb(165, 214, 255));
+else if (name.Contains("keyword") || name.Contains("modifier") || name.Contains("statement")) color.Foreground = new SimpleHighlightingBrush(Color.FromRgb(255, 123, 114));
+else if (name.Contains("comment")) color.Foreground = new SimpleHighlightingBrush(Color.FromRgb(139, 148, 158));
+else if (name.Contains("number") || name.Contains("digit") || name.Contains("bool")) color.Foreground = new SimpleHighlightingBrush(Color.FromRgb(121, 192, 255));
+else if (name.Contains("method") || name.Contains("function")) color.Foreground = new SimpleHighlightingBrush(Color.FromRgb(210, 168, 255));
+else if (name.Contains("var")) color.Foreground = new SimpleHighlightingBrush(Color.FromRgb(255, 166, 87));
+}
+}
+_codeEditor.SyntaxHighlighting = def;
+_codeTab.IsSelected = true;
+};
+_viewModel.RequestEditorText += () => _codeEditor.Text;
+_viewModel.EditorSettingsChanged += ApplyEditorSettings;
+        _codeEditor.TextChanged += (senderObj, eventArgs) =>
+{
+if (!_isLoadingTabText && _viewModel.SelectedTab != null)
+{
+_viewModel.SelectedTab.Content = _codeEditor.Text;
+_viewModel.SelectedTab.IsModified = true;
+}
+};
+        _codeEditor.TextArea.Caret.PositionChanged += (senderObj, eventArgs) =>
+{
+var loc = _codeEditor.TextArea.Caret.Location;
+_viewModel.CursorPositionText = $"Ln {loc.Line}, Col {loc.Column}";
+};
+}
+private void Window_KeyDown(object sender, KeyEventArgs e)
+{
+if (e.Key == Key.S && Keyboard.Modifiers == ModifierKeys.Control)
+{
+_viewModel.SaveActiveFileCommand.Execute(null);
 e.Handled = true;
 }
 }
-private void Window_KeyDown(object sender, KeyEventArgs e)
-    {
-        if (e.Key == Key.S && Keyboard.Modifiers == ModifierKeys.Control)
-        {
-            _viewModel.SaveActiveFileCommand.Execute(null);
-            e.Handled = true;
-        }
-    }
-
-    protected override void OnClosed(EventArgs e)
-    {
-        _viewModel.Dispose();
-        base.OnClosed(e);
-    }
-
-    private void MainWindow_StateChanged(object? sender, EventArgs e) => UpdateWindowBounds();
-
-    private void UpdateWindowBounds()
-    {
-        if (WindowState == WindowState.Maximized)
-        {
-            MaxHeight = SystemParameters.MaximizedPrimaryScreenHeight;
-            RootGrid.Margin = new Thickness(7);
-            MaxBtn.Content = "❐";
-        }
-        else
-        {
-            MaxHeight = double.PositiveInfinity;
-            RootGrid.Margin = new Thickness(0);
-            MaxBtn.Content = "□";
-        }
-    }
-
-            private void OpenSettings_Click(object sender, RoutedEventArgs e)
-    {
-        if (FindName("SettingsTab") is AvalonDock.Layout.LayoutDocument tab) tab.IsSelected = true;
-    }
-
-    private void NewProject_Click(object sender, RoutedEventArgs e)
-    {
-        var dialog = new Views.NewProjectWindow { Owner = this };
-        if (dialog.ShowDialog() == true)
-        {
-            _viewModel.CreateNewProject(dialog.ProjectName, dialog.PhpVersion, dialog.UseMvcTemplate);
-        }
-    }
-
-    private void RefreshTree_Click(object sender, RoutedEventArgs e) => _viewModel.RefreshFileTree();
-
-    private void Minimize_Click(object sender, RoutedEventArgs e) => WindowState = WindowState.Minimized;
-
-    private void Maximize_Click(object sender, RoutedEventArgs e) =>
-        WindowState = WindowState == WindowState.Maximized ? WindowState.Normal : WindowState.Maximized;
-
-    private void Close_Click(object sender, RoutedEventArgs e) => Close();
+protected override void OnClosed(EventArgs e)
+{
+_viewModel.Dispose();
+base.OnClosed(e);
 }
-
-
-
-
-
-
+private void UpdateWindowBounds()
+{
+if (WindowState == WindowState.Maximized)
+{
+MaxHeight = SystemParameters.MaximizedPrimaryScreenHeight;
+RootGrid.Margin = new Thickness(7);
+if (_maxBtn != null) _maxBtn.Content = "❐";
+}
+else
+{
+MaxHeight = double.PositiveInfinity;
+RootGrid.Margin = new Thickness(0);
+if (_maxBtn != null) _maxBtn.Content = "□";
+}
+}
+private void NewProject_Click(object sender, RoutedEventArgs e)
+{
+var dialog = new NewProjectWindow { Owner = this };
+if (dialog.ShowDialog() == true)
+_viewModel.CreateNewProject(dialog.ProjectName, dialog.PhpVersion, dialog.UseMvcTemplate);
+}
+}
 

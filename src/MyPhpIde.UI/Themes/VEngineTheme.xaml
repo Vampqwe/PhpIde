@@ -17,8 +17,8 @@
     </Style>
 
     <Style TargetType="ComboBox">
-        <Setter Property="Background" Value="#0D1137"/>
-        <Setter Property="Foreground" Value="#E6EDE3"/>
+        <Setter Property="Background" Value="#0D1117"/>
+        <Setter Property="Foreground" Value="#E6EDF3"/>
         <Setter Property="BorderBrush" Value="#30363D"/>
         <Setter Property="BorderThickness" Value="1"/>
         <Setter Property="Padding" Value="8,4"/>
@@ -67,14 +67,14 @@
                 <ControlTemplate TargetType="{x:Type avalonDockControls:LayoutDocumentTabItem}">
                     <Border x:Name="TabBd" Background="#010409" BorderBrush="#30363D" BorderThickness="0,0,1,1" Padding="14,7" Cursor="Hand">
                         <Grid>
-                            <Border x:Name="ActiveLine" Height="2" VerticalAlignment="Top" Background="Transparent" Margin="-14,-7,-14,0%"/>
+                            <Border x:Name="ActiveLine" Height="2" VerticalAlignment="Top" Background="Transparent" Margin="-14,-7,-14,0"/>
                             <TextBlock x:Name="TabText" Text="{Binding Model.Title}" Foreground="#8B949E" FontSize="12.5" VerticalAlignment="Center"/>
                         </Grid>
                     </Border>
                     <ControlTemplate.Triggers>
                         <Trigger Property="IsMouseOver" Value="True">
                             <Setter TargetName="TabBd" Property="Background" Value="#161B22"/>
-                            <Setter TargetName="TabText" Property="Foreground" Value="#E6EDE3"/>
+                            <Setter TargetName="TabText" Property="Foreground" Value="#E6EDF3"/>
                         </Trigger>
                         <DataTrigger Binding="{Binding Model.IsSelected}" Value="True">
                             <Setter TargetName="TabBd" Property="Background" Value="#0D1117"/>
@@ -101,7 +101,7 @@
                             <Setter TargetName="AnchorText" Property="Foreground" Value="#E6EDF3"/>
                         </Trigger>
                         <DataTrigger Binding="{Binding Model.IsSelected}" Value="True">
-                            <Setter TargetName="AnchorBd" Property="Background" Value="#16B222"/>
+                            <Setter TargetName="AnchorBd" Property="Background" Value="#161B22"/>
                             <Setter TargetName="AnchorBd" Property="BorderBrush" Value="#E63946"/>
                             <Setter TargetName="AnchorBd" Property="BorderThickness" Value="0,0,0,2"/>
                             <Setter TargetName="AnchorText" Property="Foreground" Value="#FFFFFF"/>
@@ -133,6 +133,7 @@
         </Setter>
     </Style>
 </ResourceDictionary>
+
 
 
 
