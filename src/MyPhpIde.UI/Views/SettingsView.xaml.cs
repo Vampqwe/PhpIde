@@ -135,6 +135,7 @@ public partial class SettingsView : UserControl
         // 4. Окружение IDE
         var s4 = new StackPanel { MaxWidth = 540, HorizontalAlignment = HorizontalAlignment.Left };
         s4.Children.Add(new TextBlock { Text = "Поведение и директории V-engine", FontSize = 16, FontWeight = FontWeights.SemiBold, Foreground = B("#E6EDF3"), Margin = new Thickness(0, 0, 0, 16) });
+        s4.Children.Add(Chk("Запускать Apache и MariaDB при открытии IDE", "Settings.AutoStartServers"));
         s4.Children.Add(Chk("Автоматически перезапускать серверы при переключении проекта", "Settings.RestartServersOnProjectSwitch"));
         s4.Children.Add(Lbl("Быстрый доступ к папкам окружения:"));
         var dirBtns = new StackPanel { Orientation = Orientation.Horizontal };

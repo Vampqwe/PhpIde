@@ -35,6 +35,7 @@ public partial class MainWindow : Window
     private WebView2 _docsWebView = null!;
     private Button _maxBtn = null!;
     private bool _isLoadingTabText;
+    private Task? _webViewsInitializationTask;
 
     private const string DarkPlaceholderHtml = @"<!DOCTYPE html>
 <html lang='ru'>
@@ -95,7 +96,6 @@ public partial class MainWindow : Window
         BuildFullUi();
         ConfigureCodeEditor();
         BindEditorEvents();
-        _ = InitializeWebViewsAsync();
         StateChanged += (senderObj, eventArgs) => UpdateWindowBounds();
         Deactivated += (senderObj, eventArgs) =>
         {
@@ -106,6 +106,9 @@ public partial class MainWindow : Window
         string defaultIndex = Path.Combine(_viewModel.CurrentProject.RootPath, "index.php");
         if (File.Exists(defaultIndex))
             _viewModel.OpenFile(defaultIndex);
+
+        if (_viewModel.Settings.AutoStartServers)
+            _viewModel.StartAllServersCommand.Execute(null);
     }
 
     private static Brush BrushFromHex(string hex) => (Brush)new BrushConverter().ConvertFromString(hex)!;
@@ -389,8 +392,14 @@ public partial class MainWindow : Window
 
         var docPane = new LayoutDocumentPane();
         docPane.Children.Add(_codeTab);
-        docPane.Children.Add(new LayoutDocument { Title = "Просмотр", CanClose = false, Content = prevGrid });
-        docPane.Children.Add(new LayoutDocument { Title = "phpMyAdmin", CanClose = false, Content = _pmaWebView });
+        var previewDocument = new LayoutDocument { Title = "Просмотр", CanClose = false, Content = prevGrid };
+        var phpMyAdminDocument = new LayoutDocument { Title = "phpMyAdmin", CanClose = false, Content = _pmaWebView };
+        var documentationDocument = new LayoutDocument { Title = "Документация", CanClose = false, Content = _docsWebView };
+        previewDocument.IsSelectedChanged += (_, _) => EnsureWebViewsInitialized();
+        phpMyAdminDocument.IsSelectedChanged += (_, _) => EnsureWebViewsInitialized();
+        documentationDocument.IsSelectedChanged += (_, _) => EnsureWebViewsInitialized();
+        docPane.Children.Add(previewDocument);
+        docPane.Children.Add(phpMyAdminDocument);
         docPane.Children.Add(new LayoutDocument { Title = "GitHub", CanClose = false, Content = new ScrollViewer { Background = bgDefault, Content = gitStack } });
         docPane.Children.Add(new LayoutDocument
         {
@@ -405,7 +414,7 @@ public partial class MainWindow : Window
                 Content = srvStack
             }
         });
-        docPane.Children.Add(new LayoutDocument { Title = "Документация", CanClose = false, Content = _docsWebView });
+        docPane.Children.Add(documentationDocument);
         docPane.Children.Add(_settingsTab);
 
         // Нижние панели
@@ -504,6 +513,11 @@ public partial class MainWindow : Window
         var sbBorder = new Border { Background = bgDeep, BorderBrush = borderBrush, BorderThickness = new Thickness(0, 1, 0, 0), Padding = new Thickness(12, 0, 12, 0), Child = sbGrid };
         Grid.SetRow(sbBorder, 2);
         RootGrid.Children.Add(sbBorder);
+    }
+
+    private void EnsureWebViewsInitialized()
+    {
+        _webViewsInitializationTask ??= InitializeWebViewsAsync();
     }
 
     private async Task InitializeWebViewsAsync()
@@ -647,15 +661,13 @@ public partial class MainWindow : Window
                 e.Cancel = true;
                 return;
             }
-            if (_viewModel.IsApacheRunning || _viewModel.IsMariaDbRunning)
-            {
-                e.Cancel = true;
-                IsEnabled = false;
-                await _viewModel.DisposeAsync();
-                _isClosingConfirmed = true;
-                Close();
-                return;
-            }
+
+            e.Cancel = true;
+            IsEnabled = false;
+            await _viewModel.DisposeAsync();
+            _isClosingConfirmed = true;
+            Close();
+            return;
         }
         base.OnClosing(e);
     }
