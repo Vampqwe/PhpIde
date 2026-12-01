@@ -6,6 +6,7 @@ using System.Text;
 using System.Text.Json;
 using System.Text.Json.Serialization;
 using MyPhpIde.Core.Services;
+using Serilog;
 
 namespace MyPhpIde.Core.Models;
 
@@ -62,8 +63,9 @@ public class IdeSettings
             settings.GitHubToken = UnprotectString(settings.GitHubTokenProtected);
             return settings;
         }
-        catch
+        catch (Exception ex)
         {
+            Log.Error(ex, "[Настройки] Не удалось загрузить ide-settings.json; используются настройки по умолчанию.");
             return new IdeSettings();
         }
     }
@@ -78,7 +80,11 @@ public class IdeSettings
             byte[] protectedBytes = ProtectedData.Protect(bytes, null, DataProtectionScope.CurrentUser);
             return Convert.ToBase64String(protectedBytes);
         }
-        catch { return string.Empty; }
+        catch (Exception ex)
+        {
+            Log.Warning(ex, "[Настройки] Не удалось защитить GitHub-токен.");
+            return string.Empty;
+        }
     }
 
     private static string UnprotectString(string protectedBase64)
@@ -91,6 +97,10 @@ public class IdeSettings
             byte[] bytes = ProtectedData.Unprotect(protectedBytes, null, DataProtectionScope.CurrentUser);
             return Encoding.UTF8.GetString(bytes);
         }
-        catch { return string.Empty; }
+        catch (Exception ex)
+        {
+            Log.Warning(ex, "[Настройки] Не удалось расшифровать GitHub-токен.");
+            return string.Empty;
+        }
     }
 }

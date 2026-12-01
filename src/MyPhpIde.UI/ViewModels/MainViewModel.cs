@@ -711,14 +711,9 @@ public partial class MainViewModel : ObservableObject, IDisposable
     if (_disposed) return;
     _disposed = true;
 
-    // Асинхронная остановка серверов — БЕЗ блокировки UI-потока
     try
     {
-        if (_serverManager.IsApacheRunning || _serverManager.IsMariaDbRunning)
-        {
-            using var cts = new CancellationTokenSource(TimeSpan.FromSeconds(10));
-            await _serverManager.StopAllAsync(cts.Token).ConfigureAwait(false);
-        }
+            await _serverManager.DisposeAsync().ConfigureAwait(false);
     }
     catch (Exception ex)
     {
@@ -726,7 +721,6 @@ public partial class MainViewModel : ObservableObject, IDisposable
     }
 
     _xdebugServer.Dispose();
-    _serverManager.Dispose();
 }
 
 public void Dispose()
@@ -734,14 +728,9 @@ public void Dispose()
     if (_disposed) return;
     _disposed = true;
 
-    // Синхронная версия — для случаев, когда async недоступен
     try
     {
-        // Запускаем в пуле потоков, чтобы избежать deadlock'а в UI-потоке
-        Task.Run(async () =>
-        {
-            await _serverManager.StopAllAsync().ConfigureAwait(false);
-        }).GetAwaiter().GetResult();
+            _serverManager.Dispose();
     }
     catch (Exception ex)
     {

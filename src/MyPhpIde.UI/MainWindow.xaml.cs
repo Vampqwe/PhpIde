@@ -18,6 +18,7 @@ using MyPhpIde.Core.Services;
 using MyPhpIde.UI.Models;
 using MyPhpIde.UI.ViewModels;
 using MyPhpIde.UI.Views;
+using Serilog;
 
 namespace MyPhpIde.UI;
 
@@ -511,7 +512,23 @@ public partial class MainWindow : Window
                 _pmaWebView.CoreWebView2?.Navigate(_viewModel.PhpMyAdminUrl);
             }
         }
-        catch { }
+        catch (Exception ex)
+        {
+            Log.Error(ex, "[WebView2] Не удалось инициализировать встроенные панели браузера.");
+
+            string errorHtml = DarkPlaceholderHtml
+                .Replace("Локальный сервер остановлен", "Не удалось открыть встроенную панель")
+                .Replace(
+                    "Запустите Apache на вкладке <strong>Сервер</strong>, чтобы увидеть предварительный просмотр вашего проекта.",
+                    "Проверьте установленность WebView2 Runtime и журнал ide.log.")
+                .Replace(
+                    "Нажмите <strong>▶ Запустить всё</strong> на панели управления сервером",
+                    "Подробности ошибки записаны в logs\\ide.log");
+
+            _previewWebView.NavigateToString(errorHtml);
+            _pmaWebView.NavigateToString(errorHtml);
+            _docsWebView.NavigateToString(errorHtml);
+        }
     }
 
     private void ApplyEditorSettings()
@@ -605,7 +622,7 @@ public partial class MainWindow : Window
             {
                 e.Cancel = true;
                 IsEnabled = false;
-                await _viewModel.StopAllServersCommand.ExecuteAsync(null);
+                await _viewModel.DisposeAsync();
                 _isClosingConfirmed = true;
                 Close();
                 return;
