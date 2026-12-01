@@ -102,6 +102,7 @@ public partial class MainWindow : Window
             if (_viewModel.Settings.AutoSave && _viewModel.SelectedTab?.IsModified == true)
                 _viewModel.SaveActiveFileCommand.Execute(null);
         };
+        RestoreWindowSettings();
         UpdateWindowBounds();
         string defaultIndex = Path.Combine(_viewModel.CurrentProject.RootPath, "index.php");
         if (File.Exists(defaultIndex))
@@ -520,6 +521,20 @@ public partial class MainWindow : Window
         _webViewsInitializationTask ??= InitializeWebViewsAsync();
     }
 
+    private void ClearWebViewTemporaryFiles()
+    {
+        try
+        {
+            string webViewFolder = Path.Combine(AppPaths.RuntimeDirectory, "temp", "webview2");
+            if (Directory.Exists(webViewFolder))
+                Directory.Delete(webViewFolder, recursive: true);
+        }
+        catch (Exception ex)
+        {
+            Log.Warning(ex, "Не удалось очистить временные файлы WebView2.");
+        }
+    }
+
     private async Task InitializeWebViewsAsync()
     {
         try
@@ -664,7 +679,12 @@ public partial class MainWindow : Window
 
             e.Cancel = true;
             IsEnabled = false;
-            await _viewModel.DisposeAsync();
+            SaveWindowSettings();
+            if (_viewModel.Settings.ClearTemporaryFilesOnExit)
+                ClearWebViewTemporaryFiles();
+            await (_viewModel.Settings.StopServersOnExit
+                ? _viewModel.DisposeAsync()
+                : _viewModel.ShutdownWithoutStoppingServersAsync());
             _isClosingConfirmed = true;
             Close();
             return;
@@ -676,6 +696,42 @@ public partial class MainWindow : Window
     {
         _viewModel.Dispose();
         base.OnClosed(e);
+    }
+
+    private void RestoreWindowSettings()
+    {
+        var settings = _viewModel.Settings;
+        if (!settings.RestoreWindowLayout)
+            return;
+
+        Width = settings.WindowWidth > 0 ? settings.WindowWidth : 1440;
+        Height = settings.WindowHeight > 0 ? settings.WindowHeight : 860;
+        if (settings.WindowLeft >= 0 && settings.WindowTop >= 0)
+        {
+            Left = settings.WindowLeft;
+            Top = settings.WindowTop;
+        }
+        if (settings.WindowMaximized)
+            WindowState = WindowState.Maximized;
+        if (settings.StartMinimized)
+            WindowState = WindowState.Minimized;
+    }
+
+    private void SaveWindowSettings()
+    {
+        var settings = _viewModel.Settings;
+        if (!settings.RestoreWindowLayout)
+            return;
+
+        settings.WindowMaximized = WindowState == WindowState.Maximized;
+        if (WindowState == WindowState.Normal)
+        {
+            settings.WindowLeft = RestoreBounds.Left;
+            settings.WindowTop = RestoreBounds.Top;
+            settings.WindowWidth = RestoreBounds.Width;
+            settings.WindowHeight = RestoreBounds.Height;
+        }
+        settings.Save();
     }
 
     private void UpdateWindowBounds()

@@ -95,7 +95,9 @@ public partial class SettingsView : UserControl
         s1.Children.Add(Chk("Переносить длинные строки (Word Wrap)", "Settings.WordWrap"));
         s1.Children.Add(Chk("Отображать номера строк", "Settings.ShowLineNumbers"));
         s1.Children.Add(Chk("Подсвечивать текущую строку", "Settings.HighlightCurrentLine"));
-        s1.Children.Add(Chk("Автосохранение при переключении окна", "Settings.AutoSave"));
+        s1.Children.Add(Chk("Автоматически сохранять изменённые файлы", "Settings.AutoSave"));
+        s1.Children.Add(Lbl("Интервал автосохранения (секунды):"));
+        s1.Children.Add(Box("Settings.AutoSaveIntervalSeconds"));
         tabs.Items.Add(new TabItem { Header = "Редактор кода", Content = new ScrollViewer { Padding = new Thickness(16, 8, 16, 8), Content = s1 } });
 
         // 2. PHP и Проект
@@ -132,10 +134,13 @@ public partial class SettingsView : UserControl
         s3.Children.Add(patBox);
         tabs.Items.Add(new TabItem { Header = "Git / GitHub", Content = new ScrollViewer { Padding = new Thickness(16, 8, 16, 8), Content = s3 } });
 
-        // 4. Окружение IDE
+        // 4. Запуск IDE и серверов
         var s4 = new StackPanel { MaxWidth = 540, HorizontalAlignment = HorizontalAlignment.Left };
         s4.Children.Add(new TextBlock { Text = "Поведение и директории V-engine", FontSize = 16, FontWeight = FontWeights.SemiBold, Foreground = B("#E6EDF3"), Margin = new Thickness(0, 0, 0, 16) });
         s4.Children.Add(Chk("Запускать Apache и MariaDB при открытии IDE", "Settings.AutoStartServers"));
+        s4.Children.Add(Chk("Запускать IDE свёрнутой", "Settings.StartMinimized"));
+        s4.Children.Add(Chk("Останавливать серверы при закрытии IDE", "Settings.StopServersOnExit"));
+        s4.Children.Add(Chk("Открывать последний проект", "Settings.RestoreLastProject"));
         s4.Children.Add(Chk("Автоматически перезапускать серверы при переключении проекта", "Settings.RestartServersOnProjectSwitch"));
         s4.Children.Add(Lbl("Быстрый доступ к папкам окружения:"));
         var dirBtns = new StackPanel { Orientation = Orientation.Horizontal };
@@ -145,7 +150,24 @@ public partial class SettingsView : UserControl
         bRun.SetBinding(ButtonBase.CommandProperty, new Binding("OpenRuntimeFolderCommand"));
         dirBtns.Children.Add(bLogs); dirBtns.Children.Add(bRun);
         s4.Children.Add(dirBtns);
-        tabs.Items.Add(new TabItem { Header = "Окружение IDE", Content = new ScrollViewer { Padding = new Thickness(16, 8, 16, 8), Content = s4 } });
+        tabs.Items.Add(new TabItem { Header = "Запуск IDE", Content = new ScrollViewer { Padding = new Thickness(16, 8, 16, 8), Content = s4 } });
+
+        // 5. Окно и восстановление
+        var s5 = new StackPanel { MaxWidth = 540, HorizontalAlignment = HorizontalAlignment.Left };
+        s5.Children.Add(new TextBlock { Text = "Окно и состояние рабочего места", FontSize = 16, FontWeight = FontWeights.SemiBold, Foreground = B("#E6EDF3"), Margin = new Thickness(0, 0, 0, 16) });
+        s5.Children.Add(Chk("Восстанавливать размер и положение окна", "Settings.RestoreWindowLayout"));
+        s5.Children.Add(Lbl("Последний проект сохраняется автоматически при переключении."));
+        tabs.Items.Add(new TabItem { Header = "Окно и состояние", Content = new ScrollViewer { Padding = new Thickness(16, 8, 16, 8), Content = s5 } });
+
+        // 6. Производительность и логи
+        var s6 = new StackPanel { MaxWidth = 540, HorizontalAlignment = HorizontalAlignment.Left };
+        s6.Children.Add(new TextBlock { Text = "Производительность и журналы", FontSize = 16, FontWeight = FontWeights.SemiBold, Foreground = B("#E6EDF3"), Margin = new Thickness(0, 0, 0, 16) });
+        s6.Children.Add(Lbl("Задержка проверки PHP перед запуском линтера (мс):"));
+        s6.Children.Add(Box("Settings.LinterDelayMilliseconds"));
+        s6.Children.Add(Lbl("Максимум строк в панели OUTPUT:"));
+        s6.Children.Add(Box("Settings.MaxOutputLines"));
+        s6.Children.Add(Chk("Очищать временные файлы WebView при выходе", "Settings.ClearTemporaryFilesOnExit"));
+        tabs.Items.Add(new TabItem { Header = "Логи и производительность", Content = new ScrollViewer { Padding = new Thickness(16, 8, 16, 8), Content = s6 } });
 
         Grid.SetRow(tabs, 0);
         root.Children.Add(tabs);

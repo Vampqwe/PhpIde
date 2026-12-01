@@ -21,6 +21,8 @@ public class IdeSettings
     [JsonPropertyName("showLineNumbers")] public bool ShowLineNumbers { get; set; } = true;
     [JsonPropertyName("highlightCurrentLine")] public bool HighlightCurrentLine { get; set; } = true;
     [JsonPropertyName("autoSave")] public bool AutoSave { get; set; } = false;
+    [JsonPropertyName("autoSaveIntervalSeconds")] public int AutoSaveIntervalSeconds { get; set; } = 30;
+    [JsonPropertyName("maxOutputLines")] public int MaxOutputLines { get; set; } = 500;
 
     // Git / GitHub
     [JsonPropertyName("gitUserName")] public string GitUserName { get; set; } = "V-engine Developer";
@@ -34,7 +36,19 @@ public class IdeSettings
 
     // Поведение IDE
     [JsonPropertyName("autoStartServers")] public bool AutoStartServers { get; set; } = false;
+    [JsonPropertyName("startMinimized")] public bool StartMinimized { get; set; } = false;
     [JsonPropertyName("restartServersOnProjectSwitch")] public bool RestartServersOnProjectSwitch { get; set; } = true;
+    [JsonPropertyName("stopServersOnExit")] public bool StopServersOnExit { get; set; } = true;
+    [JsonPropertyName("restoreLastProject")] public bool RestoreLastProject { get; set; } = true;
+    [JsonPropertyName("restoreWindowLayout")] public bool RestoreWindowLayout { get; set; } = true;
+    [JsonPropertyName("lastProjectName")] public string LastProjectName { get; set; } = string.Empty;
+    [JsonPropertyName("windowLeft")] public double WindowLeft { get; set; } = -1;
+    [JsonPropertyName("windowTop")] public double WindowTop { get; set; } = -1;
+    [JsonPropertyName("windowWidth")] public double WindowWidth { get; set; } = 1440;
+    [JsonPropertyName("windowHeight")] public double WindowHeight { get; set; } = 860;
+    [JsonPropertyName("windowMaximized")] public bool WindowMaximized { get; set; } = false;
+    [JsonPropertyName("clearTemporaryFilesOnExit")] public bool ClearTemporaryFilesOnExit { get; set; } = false;
+    [JsonPropertyName("linterDelayMilliseconds")] public int LinterDelayMilliseconds { get; set; } = 300;
 
     private static string SettingsFilePath => Path.Combine(AppPaths.ConfDirectory, "ide-settings.json");
 

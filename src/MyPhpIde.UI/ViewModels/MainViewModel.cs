@@ -7,6 +7,7 @@ using System.Linq;
 using System.Text;
 using System.Threading.Tasks;
 using System.Windows;
+using System.Windows.Threading;
 using CommunityToolkit.Mvvm.ComponentModel;
 using CommunityToolkit.Mvvm.Input;
 using MyPhpIde.Core.Models;
@@ -29,6 +30,7 @@ public partial class MainViewModel : ObservableObject, IDisposable
     private int _linterRequestId;
 
     private bool _disposed;
+    private readonly DispatcherTimer _autoSaveTimer;
 
     [ObservableProperty] private bool _isXdebugListening;
     [ObservableProperty] private bool _isDebugPaused;
@@ -82,6 +84,19 @@ public partial class MainViewModel : ObservableObject, IDisposable
 
     public MainViewModel()
     {
+        int autoSaveSeconds = Math.Clamp(Settings.AutoSaveIntervalSeconds, 5, 3600);
+        _autoSaveTimer = new DispatcherTimer
+        {
+            Interval = TimeSpan.FromSeconds(autoSaveSeconds)
+        };
+        _autoSaveTimer.Tick += (_, _) =>
+        {
+            if (Settings.AutoSave && SelectedTab?.IsModified == true)
+                SaveActiveFileCommand.Execute(null);
+        };
+        if (Settings.AutoSave)
+            _autoSaveTimer.Start();
+
         var portManager = new PortManager();
         var configGen = new ConfigGenerator();
         _serverManager = new ServerProcessManager(portManager, configGen);
@@ -141,7 +156,7 @@ public partial class MainViewModel : ObservableObject, IDisposable
                 DebugStatusText = IsXdebugListening ? "Ожидание подключения (порт 9003)..." : "Отладчик выключен";
             });
 
-        _currentProject = LoadOrCreateDefaultProject();
+        _currentProject = LoadInitialProject();
         RefreshProjectsList();
 
         _isSwitchingProject = true;
@@ -205,6 +220,8 @@ public partial class MainViewModel : ObservableObject, IDisposable
         loaded.RootPath = targetDir;
 
         CurrentProject = loaded;
+        Settings.LastProjectName = loaded.Name;
+        Settings.Save();
         GitRemoteUrl = string.Empty;
         SyncProjectFields();
         RefreshFileTree();
@@ -269,7 +286,29 @@ public partial class MainViewModel : ObservableObject, IDisposable
         manifest.Save(Path.Combine(projDir, $"{name}.phpideproj"));
 
         RefreshProjectsList();
+        Settings.LastProjectName = name;
+        Settings.Save();
         SelectedProjectName = name;
+    }
+
+    private ProjectManifest LoadInitialProject()
+    {
+        if (Settings.RestoreLastProject && !string.IsNullOrWhiteSpace(Settings.LastProjectName))
+        {
+            string lastProjectDirectory = Path.Combine(AppPaths.ProjectsDirectory, Settings.LastProjectName);
+            string lastManifestPath = Path.Combine(lastProjectDirectory, $"{Settings.LastProjectName}.phpideproj");
+            if (Directory.Exists(lastProjectDirectory))
+            {
+                var lastManifest = ProjectManifest.Load(lastManifestPath);
+                if (lastManifest != null)
+                {
+                    lastManifest.RootPath = lastProjectDirectory;
+                    return lastManifest;
+                }
+            }
+        }
+
+        return LoadOrCreateDefaultProject();
     }
 
     private ProjectManifest LoadOrCreateDefaultProject()
@@ -622,6 +661,13 @@ public partial class MainViewModel : ObservableObject, IDisposable
     private void AppendOutput(string line)
     {
         _outputBuilder.AppendLine(line);
+        int maxLines = Math.Clamp(Settings.MaxOutputLines, 100, 5000);
+        string[] lines = _outputBuilder.ToString().Split('\n');
+        if (lines.Length > maxLines)
+        {
+            _outputBuilder.Clear();
+            _outputBuilder.AppendJoin('\n', lines.Skip(lines.Length - maxLines));
+        }
         OutputLogs = _outputBuilder.ToString();
     }
 
@@ -655,6 +701,9 @@ public partial class MainViewModel : ObservableObject, IDisposable
         private async Task RunLinterAsync(string filePath)
     {
         int requestId = ++_linterRequestId;
+        int delay = Math.Clamp(Settings.LinterDelayMilliseconds, 0, 5000);
+        if (delay > 0)
+            await Task.Delay(delay);
         var found = await _linterService.LintFileAsync(filePath, CurrentProject.PhpVersion);
         Application.Current?.Dispatcher.InvokeAsync(() =>
         {
@@ -700,6 +749,17 @@ public partial class MainViewModel : ObservableObject, IDisposable
     {
         Settings.GitHubToken = GitToken;
         Settings.Save();
+        if (Settings.AutoSave)
+        {
+            int seconds = Math.Clamp(Settings.AutoSaveIntervalSeconds, 5, 3600);
+            _autoSaveTimer.Interval = TimeSpan.FromSeconds(seconds);
+            if (!_autoSaveTimer.IsEnabled)
+                _autoSaveTimer.Start();
+        }
+        else
+        {
+            _autoSaveTimer.Stop();
+        }
         SaveCurrentManifest();
         PhpVersionDisplay = $"PHP {CurrentProject.PhpVersion}";
         EditorSettingsChanged?.Invoke();
@@ -720,8 +780,19 @@ public partial class MainViewModel : ObservableObject, IDisposable
         Process.Start(new ProcessStartInfo { FileName = AppPaths.RuntimeDirectory, UseShellExecute = true });
     }
 
+    public Task ShutdownWithoutStoppingServersAsync()
+    {
+        if (_disposed)
+            return Task.CompletedTask;
+
+        _xdebugServer.Dispose();
+        _disposed = true;
+        return Task.CompletedTask;
+    }
+
     public async Task DisposeAsync()
 {
+    _autoSaveTimer.Stop();
     if (_disposed) return;
     _disposed = true;
 
@@ -739,6 +810,7 @@ public partial class MainViewModel : ObservableObject, IDisposable
 
 public void Dispose()
 {
+    _autoSaveTimer.Stop();
     if (_disposed) return;
     _disposed = true;
 
