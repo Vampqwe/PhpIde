@@ -694,29 +694,41 @@ public partial class MainWindow : Window
     }
 
     private bool _isClosingConfirmed;
+    private bool _isClosingInProgress;
+
     protected override async void OnClosing(System.ComponentModel.CancelEventArgs e)
     {
-        if (!_isClosingConfirmed)
+        if (_isClosingConfirmed)
         {
-            if (!_viewModel.ConfirmDiscardOrSaveChanges(_viewModel.OpenTabs))
-            {
-                e.Cancel = true;
-                return;
-            }
+            base.OnClosing(e);
+            return;
+        }
 
+        if (!_isClosingInProgress)
+        {
             e.Cancel = true;
+
+            if (!_viewModel.ConfirmDiscardOrSaveChanges(_viewModel.OpenTabs))
+                return;
+
+            _isClosingInProgress = true;
             IsEnabled = false;
             SaveWindowSettings();
+
             if (_viewModel.Settings.ClearTemporaryFilesOnExit)
                 ClearWebViewTemporaryFiles();
+
             await (_viewModel.Settings.StopServersOnExit
                 ? _viewModel.DisposeAsync()
                 : _viewModel.ShutdownWithoutStoppingServersAsync());
+
             _isClosingConfirmed = true;
-            Close();
-            return;
+            await Dispatcher.InvokeAsync(() => Close(), System.Windows.Threading.DispatcherPriority.ContextIdle);
         }
-        base.OnClosing(e);
+        else
+        {
+            e.Cancel = true;
+        }
     }
 
     protected override void OnClosed(EventArgs e)
