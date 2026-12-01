@@ -28,6 +28,7 @@ public partial class MainWindow : Window
     private DockingManager _dockManager = null!;
     private LayoutDocument _codeTab = null!;
     private LayoutDocument _settingsTab = null!;
+    private LayoutAnchorable _explorerPane = null!;
     private TextEditor _codeEditor = null!;
     private WebView2 _previewWebView = null!;
     private WebView2 _pmaWebView = null!;
@@ -173,7 +174,13 @@ public partial class MainWindow : Window
         var actDock = new DockPanel { LastChildFill = false };
         var topActs = new StackPanel { Margin = new Thickness(0, 8, 0, 0) };
         DockPanel.SetDock(topActs, Dock.Top);
-        topActs.Children.Add(new Button { Content = "📁", ToolTip = "Проводник", Height = 44, Background = Brushes.Transparent, Foreground = textPrimary, BorderThickness = new Thickness(0), FontSize = 16 });
+        var explorerBtn = new Button { Content = "📁", ToolTip = "Проводник", Height = 44, Background = Brushes.Transparent, Foreground = textPrimary, BorderThickness = new Thickness(0), FontSize = 16 };
+        explorerBtn.Click += (senderObj, eventArgs) =>
+        {
+            if (_explorerPane.IsVisible) _explorerPane.Hide();
+            else _explorerPane.Show();
+        };
+        topActs.Children.Add(explorerBtn);
 
         var botActs = new StackPanel { Margin = new Thickness(0, 0, 0, 8) };
         DockPanel.SetDock(botActs, Dock.Bottom);
@@ -222,8 +229,9 @@ public partial class MainWindow : Window
         Grid.SetRow(tree, 1);
         expGrid.Children.Add(tree);
 
+        _explorerPane = new LayoutAnchorable { Title = "Проводник", CanClose = false, CanHide = true, Content = expGrid };
         var explorerPane = new LayoutAnchorablePane { DockWidth = new GridLength(260) };
-        explorerPane.Children.Add(new LayoutAnchorable { Title = "Проводник", CanClose = false, CanHide = false, Content = expGrid });
+        explorerPane.Children.Add(_explorerPane);
 
         // Вкладка Код с табами открытых файлов
         var codeGrid = new Grid { Background = bgDefault };
@@ -313,7 +321,7 @@ public partial class MainWindow : Window
         srvStack.Children.Add(srvBtns);
 
         var apCard = new Border { Background = bgSubtle, BorderBrush = borderBrush, BorderThickness = new Thickness(1), CornerRadius = new CornerRadius(8), Padding = new Thickness(16), Margin = new Thickness(0, 0, 0, 14) };
-        var apRow = new StackPanel { Orientation = Orientation.Horizontal, Margin = new Thickness(0, 10, 0, 0) };
+        var apRow = new WrapPanel { Orientation = Orientation.Horizontal, Margin = new Thickness(0, 10, 0, 0) };
         apRow.Children.Add(new TextBlock { Text = "Порт:", Foreground = textSecondary, VerticalAlignment = VerticalAlignment.Center, Margin = new Thickness(0, 0, 8, 0) });
         var apPort = new TextBox { Width = 70, Height = 28, Background = bgDefault, Foreground = textPrimary, BorderBrush = borderBrush, Padding = new Thickness(6, 3, 6, 3), Margin = new Thickness(0, 0, 20, 0) };
         apPort.SetBinding(TextBox.TextProperty, new Binding("ApachePort") { UpdateSourceTrigger = UpdateSourceTrigger.PropertyChanged });
@@ -332,7 +340,7 @@ public partial class MainWindow : Window
         srvStack.Children.Add(apCard);
 
         var dbCard = new Border { Background = bgSubtle, BorderBrush = borderBrush, BorderThickness = new Thickness(1), CornerRadius = new CornerRadius(8), Padding = new Thickness(16) };
-        var dbRow = new StackPanel { Orientation = Orientation.Horizontal, Margin = new Thickness(0, 10, 0, 0) };
+        var dbRow = new WrapPanel { Orientation = Orientation.Horizontal, Margin = new Thickness(0, 10, 0, 0) };
         dbRow.Children.Add(new TextBlock { Text = "Порт:", Foreground = textSecondary, VerticalAlignment = VerticalAlignment.Center, Margin = new Thickness(0, 0, 8, 0) });
         var dbPort = new TextBox { Width = 70, Height = 28, Background = bgDefault, Foreground = textPrimary, BorderBrush = borderBrush, Padding = new Thickness(6, 3, 6, 3), Margin = new Thickness(0, 0, 20, 0) };
         dbPort.SetBinding(TextBox.TextProperty, new Binding("MySqlPort") { UpdateSourceTrigger = UpdateSourceTrigger.PropertyChanged });
@@ -355,8 +363,12 @@ public partial class MainWindow : Window
 
         var gitUrl = new TextBox { Height = 30, Background = bgSubtle, Foreground = textPrimary, BorderBrush = borderBrush, Padding = new Thickness(8, 4, 8, 4), Margin = new Thickness(0, 0, 0, 10) };
         gitUrl.SetBinding(TextBox.TextProperty, new Binding("GitRemoteUrl") { UpdateSourceTrigger = UpdateSourceTrigger.PropertyChanged });
-        var gitTok = new TextBox { Height = 30, Background = bgSubtle, Foreground = textPrimary, BorderBrush = borderBrush, Padding = new Thickness(8, 4, 8, 4), Margin = new Thickness(0, 0, 0, 12) };
-        gitTok.SetBinding(TextBox.TextProperty, new Binding("GitToken") { UpdateSourceTrigger = UpdateSourceTrigger.PropertyChanged });
+        var gitTok = new PasswordBox { Height = 30, Background = bgSubtle, Foreground = textPrimary, BorderBrush = borderBrush, Padding = new Thickness(8, 4, 8, 4), Margin = new Thickness(0, 0, 0, 12) };
+        gitTok.Loaded += (senderObj, eventArgs) =>
+        {
+            if (gitTok.Password != _viewModel.GitToken) gitTok.Password = _viewModel.GitToken;
+        };
+        gitTok.PasswordChanged += (senderObj, eventArgs) => _viewModel.GitToken = gitTok.Password;
         var gitList = new ListBox { Height = 110, Background = bgSubtle, Foreground = textPrimary, BorderBrush = borderBrush, Margin = new Thickness(0, 0, 0, 12) };
         gitList.SetBinding(ItemsControl.ItemsSourceProperty, new Binding("GitChanges"));
         var gitMsg = new TextBox { Height = 32, Background = bgSubtle, Foreground = textPrimary, BorderBrush = borderBrush, Padding = new Thickness(8, 5, 8, 5), Margin = new Thickness(0, 0, 0, 12) };
@@ -379,7 +391,19 @@ public partial class MainWindow : Window
         docPane.Children.Add(new LayoutDocument { Title = "Просмотр", CanClose = false, Content = prevGrid });
         docPane.Children.Add(new LayoutDocument { Title = "phpMyAdmin", CanClose = false, Content = _pmaWebView });
         docPane.Children.Add(new LayoutDocument { Title = "GitHub", CanClose = false, Content = new ScrollViewer { Background = bgDefault, Content = gitStack } });
-        docPane.Children.Add(new LayoutDocument { Title = "Сервер", CanClose = false, Content = new Border { Background = bgDefault, Padding = new Thickness(24), Child = srvStack } });
+        docPane.Children.Add(new LayoutDocument
+        {
+            Title = "Сервер",
+            CanClose = false,
+            Content = new ScrollViewer
+            {
+                Background = bgDefault,
+                Padding = new Thickness(24),
+                VerticalScrollBarVisibility = ScrollBarVisibility.Auto,
+                HorizontalScrollBarVisibility = ScrollBarVisibility.Disabled,
+                Content = srvStack
+            }
+        });
         docPane.Children.Add(new LayoutDocument { Title = "Документация", CanClose = false, Content = _docsWebView });
         docPane.Children.Add(_settingsTab);
 
@@ -411,9 +435,9 @@ public partial class MainWindow : Window
         probList.SetBinding(ItemsControl.ItemsSourceProperty, new Binding("Problems"));
 
         var dbgGrid = new Grid { Background = bgDeep, Margin = new Thickness(8) };
-        dbgGrid.RowDefinitions.Add(new RowDefinition { Height = new GridLength(34) });
+        dbgGrid.RowDefinitions.Add(new RowDefinition { Height = GridLength.Auto });
         dbgGrid.RowDefinitions.Add(new RowDefinition { Height = new GridLength(1, GridUnitType.Star) });
-        var dbgBtns = new StackPanel { Orientation = Orientation.Horizontal, Margin = new Thickness(0, 0, 0, 6) };
+        var dbgBtns = new WrapPanel { Orientation = Orientation.Horizontal, Margin = new Thickness(0, 0, 0, 6) };
         dbgBtns.Children.Add(new Button { Content = "Xdebug Start / Stop", Command = _viewModel.ToggleXdebugListenerCommand, Style = btnStyle, Padding = new Thickness(12, 4, 12, 4), Height = 26, Margin = new Thickness(0, 0, 10, 0) });
         dbgBtns.Children.Add(new Button { Content = "Step Over", Command = _viewModel.DebugStepOverCommand, Background = BrushFromHex("#21262D"), Foreground = textPrimary, BorderBrush = borderBrush, Padding = new Thickness(10, 4, 10, 4), Height = 26, Margin = new Thickness(0, 0, 6, 0) });
         dbgBtns.Children.Add(new Button { Content = "Step Into", Command = _viewModel.DebugStepIntoCommand, Background = BrushFromHex("#21262D"), Foreground = textPrimary, BorderBrush = borderBrush, Padding = new Thickness(10, 4, 10, 4), Height = 26, Margin = new Thickness(0, 0, 6, 0) });
@@ -457,8 +481,12 @@ public partial class MainWindow : Window
         // 3. Статус-бар
         var sbGrid = new Grid();
         var sbLeft = new StackPanel { Orientation = Orientation.Horizontal, HorizontalAlignment = HorizontalAlignment.Left, VerticalAlignment = VerticalAlignment.Center };
-        sbLeft.Children.Add(new TextBlock { Text = "● Apache", Foreground = textSecondary, FontSize = 11.5, Margin = new Thickness(0, 0, 16, 0) });
-        sbLeft.Children.Add(new TextBlock { Text = "● MySQL", Foreground = textSecondary, FontSize = 11.5, Margin = new Thickness(0, 0, 16, 0) });
+        var apacheStatus = new TextBlock { Foreground = textSecondary, FontSize = 11.5, Margin = new Thickness(0, 0, 16, 0) };
+        apacheStatus.SetBinding(TextBlock.TextProperty, new Binding("ApacheStatusText"));
+        var mariaDbStatus = new TextBlock { Foreground = textSecondary, FontSize = 11.5, Margin = new Thickness(0, 0, 16, 0) };
+        mariaDbStatus.SetBinding(TextBlock.TextProperty, new Binding("MariaDbStatusText"));
+        sbLeft.Children.Add(apacheStatus);
+        sbLeft.Children.Add(mariaDbStatus);
         var phpVerTxt = new TextBlock { Foreground = textPrimary, FontWeight = FontWeights.SemiBold, FontSize = 11.5 };
         phpVerTxt.SetBinding(TextBlock.TextProperty, new Binding("PhpVersionDisplay"));
         sbLeft.Children.Add(phpVerTxt);

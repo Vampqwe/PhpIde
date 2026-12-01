@@ -26,6 +26,7 @@ public partial class MainViewModel : ObservableObject, IDisposable
     private readonly StringBuilder _terminalBuilder = new();
     private readonly StringBuilder _debugLogBuilder = new();
     private bool _isSwitchingProject;
+    private int _linterRequestId;
 
     private bool _disposed;
 
@@ -39,6 +40,8 @@ public partial class MainViewModel : ObservableObject, IDisposable
     [ObservableProperty] private string _selectedProjectName = string.Empty;
     [ObservableProperty] private bool _isApacheRunning;
     [ObservableProperty] private bool _isMariaDbRunning;
+    [ObservableProperty] private string _apacheStatusText = "● Apache: остановлен";
+    [ObservableProperty] private string _mariaDbStatusText = "● MySQL: остановлен";
     [ObservableProperty] private string _outputLogs = "Готово к работе.\r\n";
     [ObservableProperty] private string _phpVersionDisplay = "PHP 8.4";
     [ObservableProperty] private int _apachePort;
@@ -87,6 +90,7 @@ public partial class MainViewModel : ObservableObject, IDisposable
             Application.Current?.Dispatcher.InvokeAsync(() =>
             {
                 IsApacheRunning = status;
+                ApacheStatusText = status ? "● Apache: запущен" : "● Apache: остановлен";
                 if (status)
                 {
                     PreviewUrl = $"http://127.0.0.1:{CurrentProject.ApachePort}";
@@ -97,7 +101,11 @@ public partial class MainViewModel : ObservableObject, IDisposable
             });
 
         _serverManager.MariaDbStatusChanged += status =>
-            Application.Current?.Dispatcher.InvokeAsync(() => IsMariaDbRunning = status);
+            Application.Current?.Dispatcher.InvokeAsync(() =>
+            {
+                IsMariaDbRunning = status;
+                MariaDbStatusText = status ? "● MySQL: запущен" : "● MySQL: остановлен";
+            });
 
         _serverManager.LogReceived += msg =>
             Application.Current?.Dispatcher.InvokeAsync(() => AppendOutput(msg));
@@ -569,6 +577,8 @@ public partial class MainViewModel : ObservableObject, IDisposable
 
     private void SyncProjectFields()
     {
+        ApacheStatusText = IsApacheRunning ? "● Apache: запущен" : "● Apache: остановлен";
+        MariaDbStatusText = IsMariaDbRunning ? "● MySQL: запущен" : "● MySQL: остановлен";
         ApachePort = CurrentProject.ApachePort;
         MySqlPort = CurrentProject.MySqlPort;
         SelectedPhpVersion = CurrentProject.PhpVersion;
@@ -644,9 +654,13 @@ public partial class MainViewModel : ObservableObject, IDisposable
 
         private async Task RunLinterAsync(string filePath)
     {
+        int requestId = ++_linterRequestId;
         var found = await _linterService.LintFileAsync(filePath, CurrentProject.PhpVersion);
         Application.Current?.Dispatcher.InvokeAsync(() =>
         {
+            if (requestId != _linterRequestId || SelectedTab?.FilePath != filePath)
+                return;
+
             Problems.Clear();
             foreach (var p in found) Problems.Add(p);
         });
