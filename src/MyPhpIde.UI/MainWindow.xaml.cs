@@ -170,7 +170,7 @@ public partial class MainWindow : Window
 
         // 2. Рабочая зона (ActivityBar + AvalonDock)
         var bodyGrid = new Grid();
-        bodyGrid.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(48) });
+        bodyGrid.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(56) });
         bodyGrid.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(1, GridUnitType.Star) });
         Grid.SetRow(bodyGrid, 1);
         RootGrid.Children.Add(bodyGrid);
@@ -178,7 +178,7 @@ public partial class MainWindow : Window
         var actDock = new DockPanel { LastChildFill = false };
         var topActs = new StackPanel { Margin = new Thickness(0, 8, 0, 0) };
         DockPanel.SetDock(topActs, Dock.Top);
-        var explorerBtn = new Button { Content = "📁", ToolTip = "Проводник", Height = 44, Background = Brushes.Transparent, Foreground = textPrimary, BorderThickness = new Thickness(0), FontSize = 16 };
+        var explorerBtn = new Button { Content = "\uE8B7", ToolTip = "Проводник", Height = 46, Background = Brushes.Transparent, Foreground = textPrimary, BorderThickness = new Thickness(0), FontFamily = new FontFamily("Segoe MDL2 Assets"), FontSize = 20 };
         explorerBtn.Click += (senderObj, eventArgs) =>
         {
             if (_explorerPane.IsVisible) _explorerPane.Hide();
@@ -188,7 +188,7 @@ public partial class MainWindow : Window
 
         var botActs = new StackPanel { Margin = new Thickness(0, 0, 0, 8) };
         DockPanel.SetDock(botActs, Dock.Bottom);
-        var gearBtn = new Button { Content = "⚙", ToolTip = "Настройки IDE и проекта", Height = 44, Background = Brushes.Transparent, Foreground = textSecondary, BorderThickness = new Thickness(0), FontSize = 18, Cursor = Cursors.Hand };
+        var gearBtn = new Button { Content = "\uE713", ToolTip = "Настройки IDE и проекта", Height = 46, Background = Brushes.Transparent, Foreground = textSecondary, BorderThickness = new Thickness(0), FontFamily = new FontFamily("Segoe MDL2 Assets"), FontSize = 20, Cursor = Cursors.Hand };
         gearBtn.Click += (senderObj, eventArgs) => _settingsTab.IsSelected = true;
         botActs.Children.Add(gearBtn);
 
@@ -205,7 +205,7 @@ public partial class MainWindow : Window
         var projBar = new Grid { Margin = new Thickness(10) };
         projBar.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(1, GridUnitType.Star) });
         projBar.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
-        var projCombo = new ComboBox { Height = 30, Padding = new Thickness(8, 4, 8, 4), FontWeight = FontWeights.SemiBold };
+        var projCombo = new ComboBox { Height = 32, Padding = new Thickness(8, 4, 8, 4), FontWeight = FontWeights.SemiBold, FontSize = 13 };
         projCombo.SetBinding(ItemsControl.ItemsSourceProperty, new Binding("AvailableProjects"));
         projCombo.SetBinding(System.Windows.Controls.Primitives.Selector.SelectedItemProperty, new Binding("SelectedProjectName"));
         Grid.SetColumn(projCombo, 0);
@@ -216,7 +216,7 @@ public partial class MainWindow : Window
         Grid.SetRow(projBar, 0);
         expGrid.Children.Add(projBar);
 
-        var tree = new TreeView { Background = Brushes.Transparent, BorderThickness = new Thickness(0), Margin = new Thickness(6, 0, 6, 0) };
+        var tree = new TreeView { Background = Brushes.Transparent, BorderThickness = new Thickness(0), Margin = new Thickness(6, 0, 6, 0), FontSize = 13 };
         tree.SetBinding(ItemsControl.ItemsSourceProperty, new Binding("ProjectFiles"));
         tree.SelectedItemChanged += (_, e) => { if (e.NewValue is FileTreeItem item && !item.IsDirectory) _viewModel.OpenFile(item.FullPath); };
 
@@ -224,9 +224,14 @@ public partial class MainWindow : Window
         treeFactory.SetValue(StackPanel.OrientationProperty, Orientation.Horizontal);
         var icoF = new FrameworkElementFactory(typeof(TextBlock));
         icoF.SetBinding(TextBlock.TextProperty, new Binding("Icon"));
+        icoF.SetValue(TextBlock.FontSizeProperty, 11.5);
+        icoF.SetValue(TextBlock.FontWeightProperty, FontWeights.Bold);
+        icoF.SetValue(TextBlock.ForegroundProperty, BrushFromHex("#7DD3FC"));
+        icoF.SetValue(TextBlock.FontFamilyProperty, new FontFamily("Consolas"));
         icoF.SetValue(MarginProperty, new Thickness(0, 0, 6, 0));
         var namF = new FrameworkElementFactory(typeof(TextBlock));
         namF.SetBinding(TextBlock.TextProperty, new Binding("Name"));
+        namF.SetValue(TextBlock.FontSizeProperty, 13.0);
         namF.SetValue(ForegroundProperty, textPrimary);
         treeFactory.AppendChild(icoF); treeFactory.AppendChild(namF);
         tree.ItemTemplate = new HierarchicalDataTemplate(typeof(FileTreeItem)) { ItemsSource = new Binding("Children"), VisualTree = treeFactory };

@@ -12,20 +12,20 @@ public class FileTreeItem
     public bool IsExpanded { get; set; }
     public ObservableCollection<FileTreeItem> Children { get; } = new();
 
-    public string Icon => IsDirectory ? "📁" : GetFileIcon(Name);
+    public string Icon => IsDirectory ? "\uE8B7" : GetFileIcon(Name);
 
     private static string GetFileIcon(string fileName)
     {
         string ext = Path.GetExtension(fileName).ToLowerInvariant();
         return ext switch
         {
-            ".php" => "🐘",
-            ".html" or ".htm" => "🌐",
-            ".css" => "🎨",
-            ".js" => "📜",
-            ".json" or ".phpideproj" => "⚙️",
-            ".sql" => "🗄️",
-            _ => "📄"
+            ".php" => "PHP",
+            ".html" or ".htm" => "HTML",
+            ".css" => "CSS",
+            ".js" => "JS",
+            ".json" or ".phpideproj" => "JSON",
+            ".sql" => "SQL",
+            _ => "FILE"
         };
     }
 
