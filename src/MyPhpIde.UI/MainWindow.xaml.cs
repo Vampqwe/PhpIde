@@ -43,8 +43,8 @@ public partial class MainWindow : Window
 <style>
   * { margin: 0; padding: 0; box-sizing: border-box; }
   body {
-    background: #0D1117;
-    color: #E6EDF3;
+    background: #F2F3F5;
+    color: #24292F;
     font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif;
     display: flex;
     align-items: center;
@@ -54,16 +54,16 @@ public partial class MainWindow : Window
   }
   .container { text-align: center; max-width: 520px; }
   .icon { font-size: 64px; margin-bottom: 24px; opacity: 0.6; }
-  h1 { font-size: 22px; font-weight: 600; color: #E6EDF3; margin-bottom: 12px; }
-  p { font-size: 15px; color: #8B949E; line-height: 1.6; }
+  h1 { font-size: 22px; font-weight: 600; color: #24292F; margin-bottom: 12px; }
+  p { font-size: 15px; color: #57606A; line-height: 1.6; }
   .hint {
     margin-top: 20px;
     padding: 12px 16px;
-    background: #161B22;
-    border: 1px solid #30363D;
+    background: #FFFFFF;
+    border: 1px solid #D0D7DE;
     border-radius: 8px;
     font-size: 13px;
-    color: #8B949E;
+    color: #57606A;
   }
   .hint strong { color: #E63946; }
 </style>
@@ -272,7 +272,8 @@ public partial class MainWindow : Window
         _codeTab = new LayoutDocument { Title = "Код", CanClose = false, Content = codeGrid };
 
         // Просмотр
-        var prevGrid = new Grid { Background = bgDefault };
+        var previewBackground = BrushFromHex("#F2F3F5");
+        var prevGrid = new Grid { Background = previewBackground };
         prevGrid.RowDefinitions.Add(new RowDefinition { Height = new GridLength(38) });
         prevGrid.RowDefinitions.Add(new RowDefinition { Height = new GridLength(1, GridUnitType.Star) });
 
@@ -304,7 +305,7 @@ public partial class MainWindow : Window
         Grid.SetRow(navBorder, 0);
         prevGrid.Children.Add(navBorder);
 
-        _previewWebView = new WebView2 { DefaultBackgroundColor = System.Drawing.Color.FromArgb(13, 17, 23) };
+        _previewWebView = new WebView2 { DefaultBackgroundColor = System.Drawing.Color.FromArgb(242, 243, 245) };
         Grid.SetRow(_previewWebView, 1);
         prevGrid.Children.Add(_previewWebView);
 
