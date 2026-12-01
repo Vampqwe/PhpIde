@@ -173,7 +173,7 @@ public partial class MainWindow : Window
         RootGrid.Children.Add(headerBorder);
 
         // 2. Рабочая зона (ActivityBar + AvalonDock)
-        var bodyGrid = new Grid();
+        var bodyGrid = new Grid { Background = bgDefault };
         bodyGrid.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(56) });
         bodyGrid.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(1, GridUnitType.Star) });
         Grid.SetRow(bodyGrid, 1);
@@ -285,7 +285,7 @@ public partial class MainWindow : Window
         tStack.AppendChild(tTxt); tStack.AppendChild(tClose);
         tabsList.ItemTemplate = new DataTemplate { VisualTree = tStack };
 
-        var tabsBorder = new Border { Background = bgDeep, BorderBrush = borderBrush, BorderThickness = new Thickness(0, 0, 0, 1), Child = tabsList };
+        var tabsBorder = new Border { Background = bgDeep, BorderBrush = borderBrush, BorderThickness = new Thickness(0, 0, 0, 1), MinHeight = 34, Child = tabsList };
         Grid.SetRow(tabsBorder, 0);
         codeGrid.Children.Add(tabsBorder);
 
@@ -442,7 +442,7 @@ public partial class MainWindow : Window
         var outBox = new TextBox { IsReadOnly = true, Background = Brushes.Transparent, BorderThickness = new Thickness(0), Foreground = textSecondary, FontFamily = new FontFamily("Consolas"), TextWrapping = TextWrapping.Wrap };
         outBox.SetBinding(TextBox.TextProperty, new Binding("OutputLogs") { Mode = BindingMode.OneWay });
 
-        var termGrid = new Grid { Background = bgDeep, Margin = new Thickness(8) };
+        var termGrid = new Grid { Background = bgDeep, Margin = new Thickness(0) };
         termGrid.RowDefinitions.Add(new RowDefinition { Height = new GridLength(1, GridUnitType.Star) });
         termGrid.RowDefinitions.Add(new RowDefinition { Height = new GridLength(30) });
         var termOut = new TextBox { IsReadOnly = true, Background = Brushes.Transparent, BorderThickness = new Thickness(0), Foreground = textPrimary, FontFamily = new FontFamily("Consolas"), FontSize = 12.5, TextWrapping = TextWrapping.Wrap };
@@ -462,7 +462,7 @@ public partial class MainWindow : Window
         Grid.SetRow(termInGrid, 1);
         termGrid.Children.Add(termScroll); termGrid.Children.Add(termInGrid);
 
-        var probList = new ListBox { Background = bgDeep, BorderThickness = new Thickness(0), Foreground = textPrimary, Margin = new Thickness(8) };
+        var probList = new ListBox { Background = bgDeep, BorderThickness = new Thickness(0), Foreground = textPrimary, Margin = new Thickness(0), Padding = new Thickness(8) };
         probList.SetBinding(ItemsControl.ItemsSourceProperty, new Binding("Problems"));
 
         var dbgGrid = new Grid { Background = bgDeep, Margin = new Thickness(8) };
@@ -491,8 +491,8 @@ public partial class MainWindow : Window
         Grid.SetRow(dbgBody, 1);
         dbgGrid.Children.Add(dbgBtns); dbgGrid.Children.Add(dbgBody);
 
-        var botPane = new LayoutAnchorablePane { DockHeight = new GridLength(210) };
-        botPane.Children.Add(new LayoutAnchorable { Title = "OUTPUT", CanClose = false, Content = new ScrollViewer { Background = bgDeep, Margin = new Thickness(8), Content = outBox } });
+        var botPane = new LayoutAnchorablePane { DockHeight = new GridLength(180) };
+        botPane.Children.Add(new LayoutAnchorable { Title = "OUTPUT", CanClose = false, Content = new ScrollViewer { Background = bgDeep, Padding = new Thickness(8), Content = outBox } });
         botPane.Children.Add(new LayoutAnchorable { Title = "TERMINAL", CanClose = false, Content = termGrid });
         botPane.Children.Add(new LayoutAnchorable { Title = "PROBLEMS", CanClose = false, Content = probList });
         botPane.Children.Add(new LayoutAnchorable { Title = "DEBUG", CanClose = false, Content = dbgGrid });
@@ -505,7 +505,14 @@ public partial class MainWindow : Window
         mainPanel.Children.Add(explorerPane);
         mainPanel.Children.Add(centerPanel);
 
-        _dockManager = new DockingManager { Background = bgDefault, Theme = new Vs2013DarkTheme(), Layout = new LayoutRoot { RootPanel = mainPanel } };
+        _dockManager = new DockingManager
+        {
+            Background = bgDefault,
+            Foreground = textPrimary,
+            Theme = new Vs2013DarkTheme(),
+            AllowMixedOrientation = true,
+            Layout = new LayoutRoot { RootPanel = mainPanel }
+        };
         Grid.SetColumn(_dockManager, 1);
         bodyGrid.Children.Add(_dockManager);
 
@@ -994,8 +1001,8 @@ public partial class MainWindow : Window
     private string? PromptForName(string title, string defaultText)
     {
         var input = new TextBox { Text = defaultText, Height = 32, Margin = new Thickness(0, 0, 0, 12), Padding = new Thickness(8, 5, 8, 5) };
-        var ok = new Button { Content = "OK", Width = 90, Height = 32, IsDefault = true };
-        var cancel = new Button { Content = "Отмена", Width = 90, Height = 32, IsCancel = true, Margin = new Thickness(8, 0, 0, 0) };
+        var ok = new Button { Content = "OK", Width = 90, Height = 32, IsDefault = true, Background = BrushFromHex("#E63946"), Foreground = Brushes.White, BorderThickness = new Thickness(0) };
+        var cancel = new Button { Content = "Отмена", Width = 90, Height = 32, IsCancel = true, Margin = new Thickness(8, 0, 0, 0), Background = BrushFromHex("#21262D"), Foreground = Brushes.White, BorderBrush = BrushFromHex("#30363D") };
         var buttons = new StackPanel { Orientation = Orientation.Horizontal, HorizontalAlignment = HorizontalAlignment.Right };
         buttons.Children.Add(ok);
         buttons.Children.Add(cancel);

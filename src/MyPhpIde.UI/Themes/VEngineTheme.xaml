@@ -111,6 +111,26 @@
             </Setter.Value>
         </Setter>
     </Style>
+    <!-- Общий фон контейнеров AvalonDock и статусных элементов -->
+    <Style TargetType="{x:Type avalonDockControls:LayoutDocumentPaneControl}">
+        <Setter Property="Background" Value="#0D1117" />
+        <Setter Property="BorderBrush" Value="#30363D" />
+    </Style>
+
+    <Style TargetType="{x:Type avalonDockControls:LayoutAnchorablePaneControl}">
+        <Setter Property="Background" Value="#0D1117" />
+        <Setter Property="BorderBrush" Value="#30363D" />
+    </Style>
+
+    <Style TargetType="Menu">
+        <Setter Property="Background" Value="Transparent" />
+        <Setter Property="Foreground" Value="#8B949E" />
+    </Style>
+
+    <Style TargetType="MenuItem">
+        <Setter Property="Foreground" Value="#E6EDF3" />
+    </Style>
+
     <Style TargetType="Button" x:Key="CrimsonActionBtnStyle">
         <Setter Property="Background" Value="#E63946"/>
         <Setter Property="Foreground" Value="White"/>
