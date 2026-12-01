@@ -1,6 +1,8 @@
 using System;
 using System.IO;
+using System.Diagnostics;
 using System.Threading.Tasks;
+using CommunityToolkit.Mvvm.Input;
 using System.Windows;
 using System.Windows.Controls;
 using System.Windows.Data;
@@ -35,6 +37,8 @@ public partial class MainWindow : Window
     private WebView2 _docsWebView = null!;
     private Button _maxBtn = null!;
     private bool _isLoadingTabText;
+    private string? _clipboardSourcePath;
+    private bool _clipboardIsCut;
     private Task? _webViewsInitializationTask;
 
     private const string DarkPlaceholderHtml = @"<!DOCTYPE html>
@@ -219,6 +223,17 @@ public partial class MainWindow : Window
         var tree = new TreeView { Background = Brushes.Transparent, BorderThickness = new Thickness(0), Margin = new Thickness(6, 0, 6, 0), FontSize = 13 };
         tree.SetBinding(ItemsControl.ItemsSourceProperty, new Binding("ProjectFiles"));
         tree.SelectedItemChanged += (_, e) => { if (e.NewValue is FileTreeItem item && !item.IsDirectory) _viewModel.OpenFile(item.FullPath); };
+        tree.PreviewMouseRightButtonDown += (_, e) =>
+        {
+            if (FindVisualParent<TreeViewItem>(e.OriginalSource as DependencyObject)?.DataContext is FileTreeItem item)
+            {
+                tree.ContextMenu = BuildFileContextMenu(item);
+            }
+            else
+            {
+                tree.ContextMenu = BuildEmptyContextMenu();
+            }
+        };
 
         var treeFactory = new FrameworkElementFactory(typeof(StackPanel));
         treeFactory.SetValue(StackPanel.OrientationProperty, Orientation.Horizontal);
@@ -753,6 +768,254 @@ public partial class MainWindow : Window
             RootGrid.Margin = new Thickness(0);
             if (_maxBtn != null) _maxBtn.Content = "□";
         }
+    }
+
+    private static T? FindVisualParent<T>(DependencyObject? source) where T : DependencyObject
+    {
+        while (source != null)
+        {
+            if (source is T result) return result;
+            source = VisualTreeHelper.GetParent(source);
+        }
+        return null;
+    }
+
+    private ContextMenu BuildFileContextMenu(FileTreeItem item)
+    {
+        var menu = new ContextMenu();
+
+        if (!item.IsDirectory)
+        {
+            menu.Items.Add(new MenuItem { Header = "Открыть", Command = new RelayCommand(() => _viewModel.OpenFile(item.FullPath)) });
+            menu.Items.Add(new Separator());
+        }
+
+        menu.Items.Add(new MenuItem { Header = "Открыть в проводнике", Command = new RelayCommand(() => RevealInExplorer(item.FullPath)) });
+        menu.Items.Add(new MenuItem { Header = "Копировать путь", Command = new RelayCommand(() => Clipboard.SetText(item.FullPath)) });
+
+        if (item.IsDirectory)
+        {
+            menu.Items.Add(new Separator());
+            menu.Items.Add(new MenuItem { Header = "Новый файл", Command = new RelayCommand(() => CreateFileIn(item.FullPath)) });
+            menu.Items.Add(new MenuItem { Header = "Новая папка", Command = new RelayCommand(() => CreateFolderIn(item.FullPath)) });
+            menu.Items.Add(new MenuItem { Header = "Вставить", Command = new RelayCommand(() => PasteTo(item.FullPath)) });
+        }
+        else
+        {
+            menu.Items.Add(new MenuItem { Header = "Копировать", Command = new RelayCommand(() => SetClipboard(item.FullPath, false)) });
+            menu.Items.Add(new MenuItem { Header = "Вырезать", Command = new RelayCommand(() => SetClipboard(item.FullPath, true)) });
+        }
+
+        menu.Items.Add(new Separator());
+        menu.Items.Add(new MenuItem { Header = "Переименовать", Command = new RelayCommand(() => RenameItem(item)) });
+        menu.Items.Add(new MenuItem { Header = "Удалить", Command = new RelayCommand(() => DeleteItem(item)) });
+        return menu;
+    }
+
+    private ContextMenu BuildEmptyContextMenu()
+    {
+        string projectRoot = _viewModel.CurrentProject.RootPath;
+        var menu = new ContextMenu();
+        menu.Items.Add(new MenuItem { Header = "Новый файл", Command = new RelayCommand(() => CreateFileIn(projectRoot)) });
+        menu.Items.Add(new MenuItem { Header = "Новая папка", Command = new RelayCommand(() => CreateFolderIn(projectRoot)) });
+        menu.Items.Add(new Separator());
+        menu.Items.Add(new MenuItem { Header = "Вставить", Command = new RelayCommand(() => PasteTo(projectRoot)) });
+        menu.Items.Add(new Separator());
+        menu.Items.Add(new MenuItem { Header = "Открыть папку проекта", Command = new RelayCommand(() => RevealInExplorer(projectRoot)) });
+        menu.Items.Add(new MenuItem { Header = "Обновить проводник", Command = new RelayCommand(_viewModel.RefreshFileTree) });
+        return menu;
+    }
+
+    private void SetClipboard(string path, bool isCut)
+    {
+        _clipboardSourcePath = path;
+        _clipboardIsCut = isCut;
+    }
+
+    private void RevealInExplorer(string path)
+    {
+        if (Directory.Exists(path))
+            Process.Start(new ProcessStartInfo { FileName = path, UseShellExecute = true });
+        else if (File.Exists(path))
+            Process.Start(new ProcessStartInfo { FileName = "explorer.exe", Arguments = $"/select,{path}", UseShellExecute = true });
+    }
+
+    private void CreateFileIn(string directory)
+    {
+        string? name = PromptForName("Новый файл", "filename.php");
+        if (string.IsNullOrWhiteSpace(name) || name.IndexOfAny(Path.GetInvalidFileNameChars()) >= 0) return;
+
+        string path = Path.Combine(directory, name);
+        if (File.Exists(path) || Directory.Exists(path))
+        {
+            MessageBox.Show("Такой файл или папка уже существует.", "Проводник", MessageBoxButton.OK, MessageBoxImage.Warning);
+            return;
+        }
+
+        File.WriteAllText(path, string.Empty, new System.Text.UTF8Encoding(false));
+        _viewModel.RefreshFileTree();
+        _viewModel.OpenFile(path);
+    }
+
+    private void CreateFolderIn(string directory)
+    {
+        string? name = PromptForName("Новая папка", "Новая папка");
+        if (string.IsNullOrWhiteSpace(name) || name.IndexOfAny(Path.GetInvalidFileNameChars()) >= 0) return;
+
+        string path = Path.Combine(directory, name);
+        if (Directory.Exists(path) || File.Exists(path))
+        {
+            MessageBox.Show("Такой файл или папка уже существует.", "Проводник", MessageBoxButton.OK, MessageBoxImage.Warning);
+            return;
+        }
+
+        Directory.CreateDirectory(path);
+        _viewModel.RefreshFileTree();
+    }
+
+    private void RenameItem(FileTreeItem item)
+    {
+        if (item.FullPath.Equals(_viewModel.CurrentProject.RootPath, StringComparison.OrdinalIgnoreCase))
+            return;
+
+        string? name = PromptForName("Переименовать", item.Name);
+        if (string.IsNullOrWhiteSpace(name) || name == item.Name || name.IndexOfAny(Path.GetInvalidFileNameChars()) >= 0) return;
+
+        string destination = Path.Combine(Path.GetDirectoryName(item.FullPath)!, name);
+        if (File.Exists(destination) || Directory.Exists(destination))
+        {
+            MessageBox.Show("Такое имя уже занято.", "Проводник", MessageBoxButton.OK, MessageBoxImage.Warning);
+            return;
+        }
+
+        if (item.IsDirectory) Directory.Move(item.FullPath, destination);
+        else
+        {
+            var openTab = _viewModel.OpenTabs.FirstOrDefault(tab => tab.FilePath.Equals(item.FullPath, StringComparison.OrdinalIgnoreCase));
+            if (openTab?.IsModified == true)
+            {
+                var result = MessageBox.Show("Файл содержит несохранённые изменения. Переименовать его?", "Проводник", MessageBoxButton.YesNo, MessageBoxImage.Question);
+                if (result != MessageBoxResult.Yes) return;
+            }
+            File.Move(item.FullPath, destination);
+            if (openTab != null)
+            {
+                _viewModel.CloseTabCommand.Execute(openTab);
+                _viewModel.OpenFile(destination);
+            }
+        }
+        _viewModel.RefreshFileTree();
+    }
+
+    private void DeleteItem(FileTreeItem item)
+    {
+        if (item.FullPath.Equals(_viewModel.CurrentProject.RootPath, StringComparison.OrdinalIgnoreCase))
+            return;
+
+        var result = MessageBox.Show($"Удалить \"{item.Name}\"?", "Проводник", MessageBoxButton.YesNo, MessageBoxImage.Warning);
+        if (result != MessageBoxResult.Yes) return;
+
+        if (item.IsDirectory) Directory.Delete(item.FullPath, recursive: true);
+        else
+        {
+            var openTab = _viewModel.OpenTabs.FirstOrDefault(tab => tab.FilePath.Equals(item.FullPath, StringComparison.OrdinalIgnoreCase));
+            if (openTab != null) _viewModel.CloseTabCommand.Execute(openTab);
+            if (File.Exists(item.FullPath)) File.Delete(item.FullPath);
+        }
+        _viewModel.RefreshFileTree();
+    }
+
+    private void PasteTo(string destinationDirectory)
+    {
+        if (string.IsNullOrEmpty(_clipboardSourcePath) || !File.Exists(_clipboardSourcePath) && !Directory.Exists(_clipboardSourcePath)) return;
+
+        string name = Path.GetFileName(_clipboardSourcePath.TrimEnd(Path.DirectorySeparatorChar));
+        string destination = Path.Combine(destinationDirectory, name);
+        if (destination.Equals(_clipboardSourcePath, StringComparison.OrdinalIgnoreCase)) return;
+
+        if (_clipboardIsCut)
+        {
+            if (File.Exists(destination) || Directory.Exists(destination))
+                return;
+            if (Directory.Exists(_clipboardSourcePath)) Directory.Move(_clipboardSourcePath, destination);
+            else File.Move(_clipboardSourcePath, destination);
+            _clipboardSourcePath = null;
+        }
+        else
+        {
+            if (Directory.Exists(_clipboardSourcePath)) CopyDirectory(_clipboardSourcePath, destination);
+            else
+            {
+                if (File.Exists(destination))
+                    destination = GetUniqueDestination(destination);
+                File.Copy(_clipboardSourcePath, destination);
+            }
+        }
+        _viewModel.RefreshFileTree();
+    }
+
+    private static string GetUniqueDestination(string destination)
+    {
+        string directory = Path.GetDirectoryName(destination)!;
+        string name = Path.GetFileNameWithoutExtension(destination);
+        string extension = Path.GetExtension(destination);
+        int index = 1;
+        string candidate;
+        do
+        {
+            candidate = Path.Combine(directory, $"{name} - Copy {index}{extension}");
+            index++;
+        } while (File.Exists(candidate));
+        return candidate;
+    }
+
+    private static void CopyDirectory(string source, string destination)
+    {
+        if (Directory.Exists(destination)) destination = GetUniqueDirectory(destination);
+        Directory.CreateDirectory(destination);
+        foreach (string file in Directory.GetFiles(source))
+            File.Copy(file, Path.Combine(destination, Path.GetFileName(file)), true);
+        foreach (string directory in Directory.GetDirectories(source))
+            CopyDirectory(directory, Path.Combine(destination, Path.GetFileName(directory)));
+    }
+
+    private static string GetUniqueDirectory(string destination)
+    {
+        int index = 1;
+        string candidate;
+        do
+        {
+            candidate = destination + $" - Copy {index}";
+            index++;
+        } while (Directory.Exists(candidate));
+        return candidate;
+    }
+
+    private string? PromptForName(string title, string defaultText)
+    {
+        var input = new TextBox { Text = defaultText, Height = 32, Margin = new Thickness(0, 0, 0, 12), Padding = new Thickness(8, 5, 8, 5) };
+        var ok = new Button { Content = "OK", Width = 90, Height = 32, IsDefault = true };
+        var cancel = new Button { Content = "Отмена", Width = 90, Height = 32, IsCancel = true, Margin = new Thickness(8, 0, 0, 0) };
+        var buttons = new StackPanel { Orientation = Orientation.Horizontal, HorizontalAlignment = HorizontalAlignment.Right };
+        buttons.Children.Add(ok);
+        buttons.Children.Add(cancel);
+
+        var window = new Window
+        {
+            Title = title,
+            Owner = this,
+            Width = 380,
+            Height = 160,
+            WindowStartupLocation = WindowStartupLocation.CenterOwner,
+            ResizeMode = ResizeMode.NoResize,
+            Background = BrushFromHex("#0D1117"),
+            Foreground = Brushes.White,
+            Content = new StackPanel { Margin = new Thickness(16), Children = { input, buttons } }
+        };
+        ok.Click += (_, _) => { window.DialogResult = true; };
+        input.Focus();
+        input.SelectAll();
+        return window.ShowDialog() == true ? input.Text.Trim() : null;
     }
 
     private void NewProject_Click(object sender, RoutedEventArgs e)
